@@ -32,7 +32,9 @@ and briefly stops the local analytics container. Use a dedicated demo stack.
 | 4 | Matching checkpoints and zero pending | Restore analytics. The worker retries, applies the batch and compares all twelve rows across both databases. |
 | 5 | Activity log and configuration | The script removes its twelve rows and verifies the deletes. Show the retry and delivery entries, then the table mappings. |
 
-Press Enter at each prompt. For a quick practice run, omit `-Interactive`.
+Click the **Source**, **Queue**, or **Destination** stage to explain its role.
+The queue explanation is especially useful during the outage. Press Enter at
+each terminal prompt. For a quick practice run, omit `-Interactive`.
 If interrupted during the outage, run `docker compose up -d --wait destination`.
 The script prints the recovery result and checks that its own rows disappear.
 Use the **1h** range to show recent activity after the five-minute window expires.

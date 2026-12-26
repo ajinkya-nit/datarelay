@@ -1,4 +1,5 @@
 import {useState,useEffect} from 'react'
+import { Action } from './button'
 
 type Field = {name:string;type:string;key:boolean}
 type Table = {name:string;columns:Field[]}
@@ -92,8 +93,8 @@ export function Create({request,created,cancel}:{
     {rules.products && <label className="mt-4 block"><input type="checkbox" checked={stock} onChange={e=>setStock(e.target.checked)}/> Only products with positive stock</label>}
     {error && <p role="alert" className="mt-4 warning">{error}</p>}
     <div className="mt-5 flex gap-3">
-      <button className="primary" disabled={busy || !/^[a-z][a-z0-9_-]{0,31}$/.test(name) || !Object.keys(rules).length} onClick={save}>Create and start</button>
-      <button onClick={cancel}>Cancel</button>
+      <Action variant="primary" icon="play" busy={busy} disabled={!/^[a-z][a-z0-9_-]{0,31}$/.test(name) || !Object.keys(rules).length} onClick={save}>Create and start</Action>
+      <Action icon="close" disabled={busy} onClick={cancel}>Cancel</Action>
     </div>
   </section>
 }

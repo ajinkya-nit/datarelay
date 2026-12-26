@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Activity, ArrowRight, ChevronRight, Database, LayoutDashboard, LogOut, Menu, Pause, Play, Plus, RefreshCw, Settings2, X } from 'lucide-react'
+import { Icon } from './icons'
+import { Action } from './button'
 import '@fontsource-variable/inter/wght.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
@@ -8,13 +9,13 @@ import { Create } from './create'
 import { ActivityLog, Configuration, Overview, state, type Status } from './overview'
 
 const views = [
-  {name:'Overview',icon:LayoutDashboard},
-  {name:'Activity log',icon:Activity},
-  {name:'Configuration',icon:Settings2}
-]
+  {name:'Overview',icon:'overview'},
+  {name:'Activity log',icon:'activity'},
+  {name:'Configuration',icon:'settings'}
+] as const
 
 function Brand() {
-  return <div className="brand"><span className="mark"><i/><i/><i/></span>DataRelay</div>
+  return <div className="brand"><img src="/relay.svg" alt="" width="36" height="36"/>DataRelay</div>
 }
 
 function Login({signIn,error}:{signIn:(key:string)=>void;error:string}) {
@@ -28,7 +29,7 @@ function Login({signIn,error}:{signIn:(key:string)=>void;error:string}) {
       <label>Dashboard token<input name="token" type="password" required autoComplete="off" autoFocus/></label>
       <p className="muted">Use the token from <code>state/dashboard.token</code> or your configured <code>DATARELAY_TOKEN</code>.</p>
       {error && <p role="alert" className="warning">{error}</p>}
-      <button className="primary">Sign in <ArrowRight/></button>
+      <Action variant="primary" type="submit">Sign in <Icon name="forward"/></Action>
     </form>
   </main>
 }
@@ -118,25 +119,25 @@ function Dashboard() {
     <aside className={menu?'open':''}>
       <Brand/>
       <nav aria-label="Pipeline views">
-        {views.map(({name:page,icon:Icon})=><button key={page} aria-current={view===page?'page':undefined}
-          disabled={!status?.config} onClick={()=>go(page)}><Icon/>{page}</button>)}
+        {views.map(({name:page,icon})=><button key={page} aria-current={view===page?'page':undefined}
+          disabled={!status?.config} onClick={()=>go(page)}><Icon name={icon}/>{page}</button>)}
       </nav>
-      <div className="rail-title">Pipelines<button aria-label="Add pipeline" onClick={()=>go('New pipeline')}><Plus/></button></div>
+      <div className="rail-title">Pipelines<button aria-label="Add pipeline" title="Add pipeline" onClick={()=>go('New pipeline')}><Icon name="add"/></button></div>
       <nav aria-label="Pipelines">
         {names.map(n=><button key={n} aria-current={n===name&&!creating?'true':undefined} onClick={()=>select(n)}>
-          <Database/><span>{n}</span>{n===name&&!creating&&<ChevronRight/>}
+          <Icon name="pipeline"/><span>{n}</span>{n===name&&!creating&&<Icon name="next"/>}
         </button>)}
       </nav>
-      <footer><button onClick={()=>signOut()}><LogOut/>Sign out</button></footer>
+      <footer><button onClick={()=>signOut()}><Icon name="exit"/>Sign out</button></footer>
     </aside>
     <div className="workspace">
       <header>
-        <button className="mobile" aria-label="Open navigation" onClick={()=>setMenu(true)}><Menu/></button>
-        <div className="crumb">Pipelines <ChevronRight/> <strong>{creating?view:name}</strong></div>
+        <Action className="mobile" variant="icon" icon="menu" aria-label="Open navigation" aria-expanded={menu} onClick={()=>setMenu(true)}/>
+        <div className="crumb">Pipelines <Icon name="next"/> <strong>{creating?view:name}</strong></div>
         <div className="actions">
           {updated && <span className="updated">Updated {updated}</span>}
-          <button className="icon-button" aria-label="Refresh" onClick={()=>setRefresh(n=>n+1)}><RefreshCw/></button>
-          {creating?<button onClick={()=>go('Overview')}><X/>Close</button>:<button className="primary" onClick={()=>go('New pipeline')}><Plus/>New pipeline</button>}
+          <Action variant="icon" icon="refresh" title="Refresh pipeline" aria-label="Refresh" onClick={()=>setRefresh(n=>n+1)}/>
+          {creating?<Action icon="close" onClick={()=>go('Overview')}>Close</Action>:<Action variant="primary" icon="add" onClick={()=>go('New pipeline')}>New pipeline</Action>}
         </div>
       </header>
       <main>
@@ -145,14 +146,15 @@ function Dashboard() {
         !status?<p className="empty">Loading pipeline…</p>:<>
           <div className="headline">
             <div className="heading"><h1>{name}</h1><span className={'badge '+health.toLowerCase()}>{health}</span></div>
-            {status.config && <button disabled={busy||!!connection} onClick={()=>change(status.running?'pause':'start')}>
-              {status.running?<Pause/>:<Play/>}{status.running?'Pause pipeline':'Resume pipeline'}
-            </button>}
+            {status.config && <Action variant={status.running?'pause':'resume'} icon={status.running?'pause':'play'}
+              busy={busy} disabled={!!connection} onClick={()=>change(status.running?'pause':'start')}>
+              {status.running?'Pause pipeline':'Resume pipeline'}
+            </Action>}
           </div>
           {status.alert && <div role="alert" className="notice">{status.alert}
-            {status.recoverable && <button disabled={busy} onClick={()=>change('recover')}>Rebuild into separate targets</button>}
+            {status.recoverable && <Action icon="restore" busy={busy} onClick={()=>change('recover')}>Rebuild into separate targets</Action>}
           </div>}
-          {!status.config?<button className="primary" onClick={()=>go('New pipeline')}>Configure a pipeline</button>:
+          {!status.config?<Action variant="primary" icon="add" onClick={()=>go('New pipeline')}>Configure a pipeline</Action>:
             view==='Configuration'?<Configuration status={status}/>:
             view==='Activity log'?<ActivityLog key={name} status={status}/>:<>
               <Overview key={name} status={status}/>

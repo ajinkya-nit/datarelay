@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Activity, ArrowRight, CircleCheck, Clock3, Database, Layers, Radio, RotateCw, Search, Server, TriangleAlert } from 'lucide-react'
+import { Icon, StageIcon } from './icons'
+import { Action } from './button'
 
 export type Status = {
   source: string
@@ -38,36 +39,49 @@ const label = (endpoint:string) => endpoint.split(' / ').at(-1)
 const kind = (s:Status) => ({redis:'Redis',elasticsearch:'Elasticsearch'}[s.config?.kind ?? ''] || 'PostgreSQL')
 
 function Flow({status:s}:{status:Status}) {
+  const [selected,setSelected]=useState<'source'|'queue'|'destination'|null>(null)
   const p=s.progress!
   const caughtUp=p.capture && p.capture===p.delivery && !p.pending
+  const details = {
+    source: 'PostgreSQL streams committed changes from the replication slot. The capture LSN advances after SQLite saves the batch.',
+    queue: 'SQLite holds whole transactions in order. If delivery stops, pending changes survive a restart.',
+    destination: kind(s)==='PostgreSQL'
+      ? 'PostgreSQL commits the row changes and a delivery marker together. A retry skips a batch with an existing marker.'
+      : kind(s)==='Redis'
+        ? 'Redis groups the writes in a transaction. Each row uses a stable key derived from its primary key.'
+        : 'Elasticsearch applies documents individually. Stable document IDs let a retry replay a partially delivered batch.'
+  }
+  const nodes = [
+    {stage:'source',title:'Source · PostgreSQL',value:label(s.source),sub:s.source.split(' / ')[0]},
+    {stage:'queue',title:'Queue · SQLite',value:number(p.pending)+' pending',sub:size(p.bytes)+' buffered'},
+    {stage:'destination',title:'Destination · '+kind(s),value:kind(s)==='PostgreSQL'?label(s.destination):kind(s),
+      sub:kind(s)==='PostgreSQL'?s.destination.split(' / ')[0]:s.health?.destination}
+  ] as const
   return <section className="card flow">
     <div className="card-title"><h2>Replication path</h2>
       <span className="muted">{s.config!.tables.length} {s.config!.tables.length===1?'table':'tables'}</span>
     </div>
     <div className="nodes">
-      <div className="node">
-        <span className="tile blue"><Database/></span>
-        <div><small>Source · PostgreSQL</small><strong>{label(s.source)}</strong>
-          <span className="muted">{s.source.split(' / ')[0]}</span></div>
-      </div>
-      <div className="link"><ArrowRight/></div>
-      <div className="node">
-        <span className="tile purple"><Layers/></span>
-        <div><small>Queue · SQLite</small><strong>{number(p.pending)} pending</strong>
-          <span className="muted">{size(p.bytes)} buffered</span></div>
-      </div>
-      <div className="link"><ArrowRight/></div>
-      <div className="node">
-        <span className="tile blue"><Server/></span>
-        <div><small>Destination · {kind(s)}</small>
-          <strong>{kind(s)==='PostgreSQL'?label(s.destination):s.destination}</strong>
-          <span className="muted">{kind(s)==='PostgreSQL'?s.destination.split(' / ')[0]:s.health?.destination}</span></div>
-      </div>
+      {nodes.map(({stage,title,value,sub},i)=><div key={stage} className="stage">
+        {i>0 && <span className={'link '+(state(s)==='Running'?'live':'')} aria-hidden="true"><i/><Icon name="forward"/></span>}
+        <button className={'node '+stage} aria-expanded={selected===stage} aria-controls="stage-description"
+          onClick={()=>setSelected(selected===stage?null:stage)}>
+          <StageIcon stage={stage}/>
+          <span className="node-copy"><small>{title}</small><strong>{value}</strong><span className="muted">{sub}</span></span>
+          <Icon name="info"/>
+        </button>
+      </div>)}
+    </div>
+    <div id="stage-description" hidden={!selected} aria-live="polite">
+      {selected && <div className="explanation">
+        <span>{details[selected]}</span>
+        <Action variant="icon" icon="close" aria-label="Close stage details" onClick={()=>setSelected(null)}/>
+      </div>}
     </div>
     <div className="positions">
       <div>Capture LSN <code>{p.capture || '—'}</code></div>
       <div>Delivery LSN <code>{p.delivery || '—'}</code></div>
-      <div className={caughtUp?'synced':'muted'}>{caughtUp?<CircleCheck/>:<Clock3/>}{caughtUp?'Checkpoints match':'Awaiting delivery'}</div>
+      <div className={caughtUp?'synced':'muted'}><Icon name={caughtUp?'check':'latency'}/>{caughtUp?'Checkpoints match':'Awaiting delivery'}</div>
     </div>
   </section>
 }
@@ -91,7 +105,7 @@ function Throughput({status:s}:{status:Status}) {
     </div>
     <div className="chart-label"><strong>{number(total)}</strong> rows delivered <span>·</span> {step}s intervals</div>
     <div className="plot" aria-label={total?number(total)+' rows delivered':'No deliveries during this period'}>
-      <div className="axis"><span>{peak}</span><span>{peak/2}</span><span>0</span></div>
+      <div className="axis"><span>{total?peak:''}</span><span>{total?peak/2:''}</span><span>0</span></div>
       <div className="bars">
         {bins.map((n,i)=><div className="bar" key={i} title={stamp(i)+' · '+n+' rows'}><i style={{height:(n/peak*100)+'%'}}/></div>)}
         {!total && <span className="idle">{s.throughput?'No deliveries in this period':'Waiting for metrics'}</span>}
@@ -104,15 +118,15 @@ function Throughput({status:s}:{status:Status}) {
 export function Overview({status:s}:{status:Status}) {
   const p=s.progress!
   const metrics=[
-    {name:'Rows delivered',value:number(p.delivered),icon:Radio,color:'purple'},
-    {name:'Last delivery latency',value:p.delivery?number(p.latency_ms)+' ms':'—',icon:Clock3,color:'blue'},
-    {name:'Retained WAL',value:size(s.wal_bytes??0),icon:Database,color:'cyan'},
-    {name:'Retries',value:number(s.failures),icon:RotateCw,color:'amber'}
-  ]
+    {name:'Rows delivered',value:number(p.delivered),icon:'delivered',color:'purple'},
+    {name:'Last delivery latency',value:p.delivery?number(p.latency_ms)+' ms':'—',icon:'latency',color:'blue'},
+    {name:'Retained WAL',value:size(s.wal_bytes??0),icon:'wal',color:'cyan'},
+    {name:'Retries',value:number(s.failures),icon:'retry',color:'amber'}
+  ] as const
   return <>
     <Flow status={s}/>
-    <section className="metrics">{metrics.map(({name,value,icon:Icon,color})=><div key={name} className="card metric">
-      <span className={'tile '+color}><Icon/></span><div><small>{name}</small><strong>{value}</strong></div>
+    <section className="metrics">{metrics.map(({name,value,icon,color})=><div key={name} className="card metric">
+      <span className={'tile '+color}><Icon name={icon}/></span><div><small>{name}</small><strong>{value}</strong></div>
     </div>)}</section>
     <Throughput status={s}/>
   </>
@@ -124,8 +138,8 @@ export function ActivityLog({status,compact,open}:{status:Status;compact?:boolea
   return <section className="card log">
     <div className="card-title">
       <h2>{compact?'Recent activity':'Activity log'}</h2>
-      {compact?<button className="text-button" onClick={open}>View activity <ArrowRight/></button>:
-        <label className="search"><Search/><input type="search" aria-label="Filter activity" placeholder="Filter activity" value={filter} onChange={e=>setFilter(e.target.value)}/></label>}
+      {compact?<Action variant="quiet" onClick={open}>View activity <Icon name="forward"/></Action>:
+        <label className="search"><Icon name="search"/><input type="search" aria-label="Filter activity" placeholder="Filter activity" value={filter} onChange={e=>setFilter(e.target.value)}/></label>}
     </div>
     <div className="entries">
       {lines.slice(0,compact?4:50).map((line,i)=>{
@@ -133,7 +147,7 @@ export function ActivityLog({status,compact,open}:{status:Status;compact?:boolea
         const failed=/retry|error|failed/i.test(message)
         const delivered=message.startsWith('Delivered')
         return <div className="entry" key={line+i}>
-          <span className={failed?'warning':delivered?'synced':'muted'}>{failed?<TriangleAlert/>:delivered?<CircleCheck/>:<Activity/>}</span>
+          <span className={failed?'warning':delivered?'synced':'muted'}><Icon name={failed?'alert':delivered?'check':'activity'}/></span>
           <span>{message}</span><time>{line.slice(0,19)}</time>
         </div>
       })}
