@@ -5,6 +5,14 @@ engine takes a consistent snapshot, captures committed changes with logical
 replication and delivers transactions in order. A React dashboard displays
 progress and controls multiple local pipelines.
 
+**Interview demo** · [Walkthrough, architecture and practice questions](INTERVIEW.md)
+· [Rehearsal script](rehearse.ps1)
+
+The dashboard shows the replication path, capture and delivery checkpoints,
+retained WAL and activity per pipeline. Throughput uses real delivery counts
+in five-second windows. Run `.\rehearse.ps1 -Interactive` in a second terminal
+to walk through an outage and verify recovery against both databases.
+
 ## Run the demo
 
 Start Docker Desktop. Use PowerShell 7, Go 1.27.5 or newer (the script also
@@ -97,7 +105,7 @@ docker compose exec destination psql -U datarelay -d analytics -c "SELECT * FROM
 4. [queue.go](queue.go) stores the batch and capture checkpoint atomically in SQLite. Only then can the stream acknowledge that WAL position. A crash before this commit leaves the source free to resend the transaction.
 5. [engine.go](engine.go) runs capture and delivery in separate goroutines. A buffered channel wakes the delivery worker. SQLite holds the actual work, so multiple wakeups can safely merge. Delivery stays sequential to preserve ordering.
 6. [sink.go](sink.go) commits changes and a unique pipeline/position marker together. A repeat delivery sees the existing marker and skips the writes. Only after this commit does SQLite remove the batch and advance delivery.
-7. [manager.go](manager.go) authenticates requests and manages named workers. [monitor.go](monitor.go) checks retained WAL every ten seconds. The dashboard polls every 1.5 seconds and shows the latest 50 activity records from SQLite.
+7. [manager.go](manager.go) authenticates requests and manages named workers. [monitor.go](monitor.go) checks retained WAL every ten seconds. The dashboard polls every 1.5 seconds and shows the latest 50 activity records from SQLite. Each delivery checkpoint also records its row count in a five-second bucket. The chart displays up to one hour of those samples.
 8. [recovery.go](recovery.go) verifies a missing or lost slot before rebuilding. The new pipeline snapshots into a separate PostgreSQL schema or a new Redis or Elasticsearch namespace. The original remains paused. Verify the new copy before switching readers.
 
 ## Tests and measurements
@@ -125,8 +133,10 @@ Windows amd64 with an Intel i5-10300H, two one-second queue runs measured
 33,081 and 43,193 rows/s. Each iteration saved, read and completed a 100-row
 batch. These figures cover SQLite and JSON only. One local live update took
 27 ms from source commit to delivery checkpoint. A separate end-to-end run
-delivered 1,000 rows in ten commits in 693 ms, about 1,443 rows/s. These are
-local measurements, and throughput varies with row size and database load.
+delivered 1,000 rows in ten commits in 693 ms, about 1,443 rows/s. A later
+run of the same test during the full integration suite took 3.47 seconds,
+about 288 rows/s. The measurements are individual local runs. Use repeated
+runs under controlled load to estimate sustained capacity.
 
 ## Current limits
 
