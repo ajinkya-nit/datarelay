@@ -50,6 +50,7 @@ func openQueue(path, pipeline string) (*queue, error) {
  seq INTEGER PRIMARY KEY, pos TEXT UNIQUE NOT NULL, payload BLOB NOT NULL, count INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS bootstrap (slot TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, message TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS throughput (bucket INTEGER PRIMARY KEY, delivered INTEGER NOT NULL);
  INSERT OR IGNORE INTO progress(id,pipeline) VALUES(1,?)`, pipeline)
 	if err == nil {
 		var stored string
@@ -63,6 +64,28 @@ func openQueue(path, pipeline string) (*queue, error) {
 		return nil, err
 	}
 	return q, nil
+}
+
+type deliveryWindow struct {
+	At   int64 `json:"at"`
+	Rows int64 `json:"rows"`
+}
+
+func (q *queue) throughput(ctx context.Context, now int64) ([]deliveryWindow, error) {
+	rows, err := q.db.QueryContext(ctx, "SELECT bucket,delivered FROM throughput WHERE bucket>=? ORDER BY bucket", now-3600)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	samples := []deliveryWindow{}
+	for rows.Next() {
+		var sample deliveryWindow
+		if err := rows.Scan(&sample.At, &sample.Rows); err != nil {
+			return nil, err
+		}
+		samples = append(samples, sample)
+	}
+	return samples, rows.Err()
 }
 
 func (q *queue) logActivity(message string) {
@@ -151,6 +174,15 @@ func (q *queue) finish(ctx context.Context, batch transaction) error {
 	}
 	_, err = tx.ExecContext(ctx, "UPDATE progress SET delivery=CASE WHEN ?=0 THEN ? ELSE delivery END,delivered=delivered+?,latency=?", batch.Part, batch.Position, len(batch.Events), time.Since(batch.Committed).Milliseconds())
 	if err != nil {
+		return err
+	}
+	// Count delivered rows in five-second windows in the same commit as the checkpoint.
+	bucket := time.Now().Unix() / 5 * 5
+	if _, err = tx.ExecContext(ctx, `INSERT INTO throughput(bucket,delivered) VALUES(?,?)
+	ON CONFLICT(bucket) DO UPDATE SET delivered=delivered+excluded.delivered`, bucket, len(batch.Events)); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM throughput WHERE bucket<?", bucket-3600); err != nil {
 		return err
 	}
 	return tx.Commit()

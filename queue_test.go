@@ -33,6 +33,17 @@ func TestQueueRestart(t *testing.T) {
 	if err = q.finish(ctx, batch); err != nil {
 		t.Fatal(err)
 	}
+	samples, err := q.throughput(ctx, time.Now().Unix())
+	if err != nil || len(samples) != 1 || samples[0].Rows != 1 {
+		t.Fatalf("delivery history: %v %v", samples, err)
+	}
+	if err := q.finish(ctx, batch); err == nil {
+		t.Fatal("duplicate completion accepted")
+	}
+	samples, err = q.throughput(ctx, time.Now().Unix())
+	if err != nil || len(samples) != 1 || samples[0].Rows != 1 {
+		t.Fatal("duplicate delivery counted twice")
+	}
 	p, err := q.status(ctx)
 	if err != nil || p.Capture != "0/10" || p.Delivery != "0/9" || p.Pending != 1 || p.Delivered != 1 {
 		t.Fatalf("wrong progress: %v %v", p, err)

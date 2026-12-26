@@ -104,6 +104,14 @@ func (a *control) status(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "queue unavailable", 500)
 			return
 		}
+		now := time.Now().Unix()
+		samples, err := e.queue.throughput(r.Context(), now)
+		if err != nil {
+			http.Error(w, "metrics unavailable", 500)
+			return
+		}
+		result["throughput"] = samples
+		result["server_time"] = now
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		result["config"] = e.config
