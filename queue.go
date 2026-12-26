@@ -48,6 +48,7 @@ func openQueue(path, pipeline string) (*queue, error) {
  delivered INTEGER NOT NULL DEFAULT 0, latency INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS pending (
  seq INTEGER PRIMARY KEY, pos TEXT UNIQUE NOT NULL, payload BLOB NOT NULL, count INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS bootstrap (slot TEXT PRIMARY KEY);
  INSERT OR IGNORE INTO progress(id,pipeline) VALUES(1,?)`, pipeline)
 	if err == nil {
 		var stored string
@@ -72,18 +73,25 @@ func (q *queue) status(ctx context.Context) (progress, error) {
 }
 
 func (q *queue) save(ctx context.Context, batch transaction) error {
-	payload, err := json.Marshal(batch)
-	if err != nil {
-		return err
-	}
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	return storeBatch(ctx, tx, batch)
+}
+
+func storeBatch(ctx context.Context, tx *sql.Tx, batch transaction) error {
+	payload, err := json.Marshal(batch)
+	if err != nil {
+		return err
+	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO pending(pos,payload,count) VALUES(?,?,?)", batch.Position, payload, len(batch.Events))
 	if err != nil {
 		return err
+	}
+	if batch.Part > 0 {
+		return nil
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE progress SET capture=?", batch.Position); err != nil {
 		return err
@@ -117,7 +125,7 @@ func (q *queue) finish(ctx context.Context, batch transaction) error {
 	if n, err := result.RowsAffected(); err != nil || n != 1 {
 		return fmt.Errorf("queue order mismatch at %s", batch.Position)
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE progress SET delivery=?,delivered=delivered+?,latency=?", batch.Position, len(batch.Events), time.Since(batch.Committed).Milliseconds())
+	_, err = tx.ExecContext(ctx, "UPDATE progress SET delivery=CASE WHEN ?=0 THEN ? ELSE delivery END,delivered=delivered+?,latency=?", batch.Part, batch.Position, len(batch.Events), time.Since(batch.Committed).Milliseconds())
 	if err != nil {
 		return err
 	}

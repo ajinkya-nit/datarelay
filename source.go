@@ -28,8 +28,14 @@ func (s postgresSource) capture(ctx context.Context, q *queue, save func(context
 	return stream(ctx, conn, q.slot, start, save)
 }
 
-func snapshot(ctx context.Context, db *pgx.Conn, c config, point pglogrepl.CreateReplicationSlotResult, catalog map[string]tableInfo) (transaction, error) {
+func snapshot(ctx context.Context, db *pgx.Conn, c config, point pglogrepl.CreateReplicationSlotResult, catalog map[string]tableInfo, q *queue) (transaction, error) {
 	batch := transaction{Position: point.ConsistentPoint, Committed: time.Now()}
+	staging, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return batch, err
+	}
+	defer staging.Rollback()
+	part, index := 0, 0
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return batch, err
@@ -63,13 +69,31 @@ func snapshot(ctx context.Context, db *pgx.Conn, c config, point pglogrepl.Creat
 			for _, name := range keys {
 				key[name] = row[name]
 			}
-			batch.Events = append(batch.Events, ChangeEvent{EventID: fmt.Sprintf("%s:%d", batch.Position, len(batch.Events)), LSN: batch.Position, Operation: "INSERT", Table: table, PrimaryKey: key, After: row})
+			if len(batch.Events) == 500 {
+				part++
+				chunk := batch
+				chunk.Part = part
+				chunk.Position = fmt.Sprintf("%s#%d", batch.Position, part)
+				if err := storeBatch(ctx, staging, chunk); err != nil {
+					rows.Close()
+					return batch, err
+				}
+				batch.Events = nil
+			}
+			batch.Events = append(batch.Events, ChangeEvent{EventID: fmt.Sprintf("%s:%d", batch.Position, index), LSN: batch.Position, Operation: "INSERT", Table: table, PrimaryKey: key, After: row})
+			index++
 		}
 		if err = rows.Err(); err != nil {
 			return batch, err
 		}
 	}
-	return batch, tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return batch, err
+	}
+	if _, err := staging.ExecContext(ctx, "DELETE FROM bootstrap WHERE slot=?", q.slot); err != nil {
+		return batch, err
+	}
+	return batch, storeBatch(ctx, staging, batch)
 }
 
 func startSource(ctx context.Context, source string, c config, q *queue) (*pgconn.PgConn, string, error) {
@@ -121,11 +145,36 @@ func startSource(ctx context.Context, source string, c config, q *queue) (*pgcon
 		ready = true
 		return repl, state.Capture, nil
 	}
-	if err == nil {
+	var owned bool
+	if e := q.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM bootstrap WHERE slot=?)", q.slot).Scan(&owned); e != nil {
+		return nil, "", e
+	}
+	if err == nil && !owned {
 		return nil, "", errors.New("existing replication slot without local checkpoint; restore the queue before starting")
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, "", err
+	}
+	if owned {
+		if err == nil {
+			if _, err = db.Exec(ctx, "SELECT pg_drop_replication_slot($1)", q.slot); err != nil {
+				return nil, "", err
+			}
+		}
+		if _, err = db.Exec(ctx, "DROP PUBLICATION IF EXISTS "+pgx.Identifier{publicationFor(q.slot)}.Sanitize()); err != nil {
+			return nil, "", err
+		}
+	} else {
+		var exists bool
+		if err = db.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM pg_publication WHERE pubname=$1)", publicationFor(q.slot)).Scan(&exists); err != nil {
+			return nil, "", err
+		}
+		if exists {
+			return nil, "", errors.New("existing publication without local checkpoint")
+		}
+		if _, err = q.db.ExecContext(ctx, "INSERT INTO bootstrap(slot) VALUES(?)", q.slot); err != nil {
+			return nil, "", err
+		}
 	}
 	// Own a dedicated publication. A pre-existing one may belong to another pipeline.
 	if c.InStock {
@@ -134,18 +183,15 @@ func startSource(ctx context.Context, source string, c config, q *queue) (*pgcon
 			return nil, "", err
 		}
 	}
-	if _, err = db.Exec(ctx, c.publicationSQL()); err != nil {
+	if _, err = db.Exec(ctx, c.publicationSQL(q.slot)); err != nil {
 		return nil, "", err
 	}
 	point, err := pglogrepl.CreateReplicationSlot(ctx, repl, q.slot, "pgoutput", pglogrepl.CreateReplicationSlotOptions{SnapshotAction: "EXPORT_SNAPSHOT"})
 	if err != nil {
 		return nil, "", err
 	}
-	batch, err := snapshot(ctx, db, c, point, catalog)
+	batch, err := snapshot(ctx, db, c, point, catalog, q)
 	if err != nil {
-		return nil, "", err
-	}
-	if err = q.save(ctx, batch); err != nil {
 		return nil, "", err
 	}
 	ready = true

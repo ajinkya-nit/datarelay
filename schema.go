@@ -61,12 +61,19 @@ func (c config) from(table string) string {
 	return name
 }
 
-func (c config) publicationSQL() string {
+func publicationFor(slot string) string {
+	if strings.HasPrefix(slot, "datarelay_") {
+		return slot
+	}
+	return publication
+}
+
+func (c config) publicationSQL(slot string) string {
 	tables := make([]string, 0, len(c.Tables))
 	for _, table := range c.Tables {
 		tables = append(tables, c.from(table))
 	}
-	return "CREATE PUBLICATION " + publication + " FOR TABLE " + strings.Join(tables, ",") + " WITH (publish='insert,update,delete')"
+	return "CREATE PUBLICATION " + pgx.Identifier{publicationFor(slot)}.Sanitize() + " FOR TABLE " + strings.Join(tables, ",") + " WITH (publish='insert,update,delete')"
 }
 
 func createTables(ctx context.Context, conn *pgx.Conn) error {

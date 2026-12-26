@@ -18,7 +18,7 @@ func stream(ctx context.Context, conn *pgconn.PgConn, slot, start string, save f
 	if err != nil {
 		return err
 	}
-	options := pglogrepl.StartReplicationOptions{PluginArgs: []string{"proto_version '1'", "publication_names '" + publication + "'"}}
+	options := pglogrepl.StartReplicationOptions{PluginArgs: []string{"proto_version '1'", "publication_names '" + publicationFor(slot) + "'"}}
 	if err := pglogrepl.StartReplication(ctx, conn, slot, position, options); err != nil {
 		return err
 	}

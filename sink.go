@@ -75,10 +75,15 @@ func applyRow(ctx context.Context, tx pgx.Tx, event ChangeEvent) error {
 }
 
 func deliver(ctx context.Context, conn *pgx.Conn, pipeline string, batch transaction) error {
+	position := batch.Position
+	if batch.Part > 0 {
+		pipeline += fmt.Sprintf("/snapshot/%d", batch.Part)
+		position, _, _ = strings.Cut(position, "#")
+	}
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
 		// A crash after this commit can cause redelivery. The marker and rows share a transaction.
 		tag, err := tx.Exec(ctx, `INSERT INTO public.datarelay_applied(pipeline,position) VALUES($1,$2)
- ON CONFLICT DO NOTHING`, pipeline, batch.Position)
+ ON CONFLICT DO NOTHING`, pipeline, position)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}

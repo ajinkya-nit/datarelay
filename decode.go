@@ -9,6 +9,7 @@ import (
 )
 
 type transaction struct {
+	Part      int `json:",omitempty"`
 	Position  string
 	Committed time.Time
 	Events    []ChangeEvent
