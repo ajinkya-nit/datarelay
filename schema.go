@@ -16,9 +16,10 @@ var demoTables = map[string]string{
 }
 
 type config struct {
-	Tables    []string `json:"tables"`
-	InStock   bool     `json:"in_stock"`
-	HideEmail bool     `json:"hide_email,omitempty"`
+	Mappings  map[string]mapping `json:"mappings,omitempty"`
+	Tables    []string           `json:"tables"`
+	InStock   bool               `json:"in_stock"`
+	HideEmail bool               `json:"hide_email,omitempty"`
 }
 
 func (c config) validate() error {
@@ -26,11 +27,22 @@ func (c config) validate() error {
 		return fmt.Errorf("select at least one table")
 	}
 	seen := map[string]bool{}
+	targets := map[string]bool{}
 	for _, table := range c.Tables {
-		if demoTables[table] == "" || seen[table] {
+		if !validName(table) || tableName(tableID(table)[0], tableID(table)[1]) != table || seen[table] {
 			return fmt.Errorf("unknown or repeated table %q", table)
 		}
 		seen[table] = true
+		target := c.mapping(table).Target
+		if !validName(target) || targets[tableID(target).Sanitize()] || tableID(target)[1] == "datarelay_applied" {
+			return fmt.Errorf("invalid or repeated target %q", target)
+		}
+		targets[tableID(target).Sanitize()] = true
+	}
+	for name := range c.Mappings {
+		if !seen[name] {
+			return fmt.Errorf("mapping for unselected table %q", name)
+		}
 	}
 	if c.InStock && !seen["products"] {
 		return fmt.Errorf("stock filter requires products")
@@ -42,7 +54,7 @@ func (c config) validate() error {
 }
 
 func (c config) from(table string) string {
-	name := pgx.Identifier{"public", table}.Sanitize()
+	name := tableID(table).Sanitize()
 	if table == "products" && c.InStock {
 		name += " WHERE (stock > 0)"
 	}

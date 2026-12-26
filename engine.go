@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -138,12 +139,8 @@ func (e *engine) delivery(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if e.config.HideEmail {
-			for _, event := range batch.Events {
-				if event.Table == "customers" {
-					delete(event.After, "email")
-				}
-			}
+		if err = e.config.transform(&batch); err != nil {
+			return err
 		}
 		if err = conn.apply(ctx, e.queue.pipeline, batch); err != nil {
 			return err
@@ -201,6 +198,13 @@ func newEngine(source, destination, path string, c config) (*engine, error) {
 	key := fmt.Sprintf("%q:%q:{%v %t}", source, destination, c.Tables, c.InStock)
 	if c.HideEmail {
 		key += ":hide-email"
+	}
+	if len(c.Mappings) > 0 {
+		data, err := json.Marshal(c.Mappings)
+		if err != nil {
+			return nil, err
+		}
+		key += string(data)
 	}
 	id := fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
 	q, err := openQueue(path, id)

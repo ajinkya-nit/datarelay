@@ -2,10 +2,10 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -19,20 +19,28 @@ func (s postgresSink) ping(ctx context.Context) error { return s.conn.Ping(ctx) 
 func (s postgresSink) close()                         { s.conn.Close(context.Background()) }
 
 func applyRow(ctx context.Context, tx pgx.Tx, event ChangeEvent) error {
-	if demoTables[event.Table] == "" {
+	if !validName(event.Table) || len(event.PrimaryKey) == 0 {
 		return fmt.Errorf("unknown destination table %q", event.Table)
 	}
-	table := pgx.Identifier{"public", event.Table}.Sanitize()
-	key, ok := event.PrimaryKey["id"].(json.Number)
-	if !ok {
-		return fmt.Errorf("expected an integer id")
+	table := tableID(event.Table).Sanitize()
+	var err error
+	var args []any
+	var where []string
+	add := func(v any) string {
+		if v != nil {
+			v = fmt.Sprint(v)
+		}
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
 	}
-	id, err := key.Int64()
-	if err != nil {
-		return err
+	predicate := func() string {
+		for name, value := range event.PrimaryKey {
+			where = append(where, pgx.Identifier{name}.Sanitize()+"="+add(value))
+		}
+		return strings.Join(where, " AND ")
 	}
 	if event.Operation == "DELETE" {
-		_, err = tx.Exec(ctx, "DELETE FROM "+table+" WHERE id=$1", id)
+		_, err = tx.Exec(ctx, "DELETE FROM "+table+" WHERE "+predicate(), args...)
 		return err
 	}
 	names := make([]string, 0, len(event.After))
@@ -42,31 +50,23 @@ func applyRow(ctx context.Context, tx pgx.Tx, event ChangeEvent) error {
 	sort.Strings(names)
 	cols := make([]string, 0, len(names))
 	placeholders := make([]string, 0, len(names))
-	args := make([]any, 0, len(names))
+
 	for _, name := range names {
 		cols = append(cols, pgx.Identifier{name}.Sanitize())
-		placeholders = append(placeholders, fmt.Sprintf("$%d", len(cols)))
-		v := event.After[name]
-		if num, ok := v.(json.Number); ok {
-			v, err = num.Int64()
-			if err != nil {
-				return err
-			}
-		}
-		args = append(args, v)
+		placeholders = append(placeholders, add(event.After[name]))
 	}
 	switch event.Operation {
 	case "INSERT":
 		_, err = tx.Exec(ctx, "INSERT INTO "+table+" ("+strings.Join(cols, ",")+") VALUES ("+strings.Join(placeholders, ",")+")", args...)
 	case "UPDATE":
-		args = append(args, id)
-		sql := "UPDATE " + table + " SET (" + strings.Join(cols, ",") + ")=ROW(" + strings.Join(placeholders, ",") + ") WHERE id=$" + fmt.Sprint(len(args))
+
+		sql := "UPDATE " + table + " SET (" + strings.Join(cols, ",") + ")=ROW(" + strings.Join(placeholders, ",") + ") WHERE " + predicate()
 		tag, e := tx.Exec(ctx, sql, args...)
 		if e != nil {
 			return e
 		}
 		if tag.RowsAffected() != 1 {
-			return fmt.Errorf("missing destination row %s/%d", event.Table, id)
+			return fmt.Errorf("missing destination row in %s", event.Table)
 		}
 	default:
 		return fmt.Errorf("unsupported operation %q", event.Operation)
@@ -92,7 +92,15 @@ func deliver(ctx context.Context, conn *pgx.Conn, pipeline string, batch transac
 }
 
 func openSink(ctx context.Context, dsn string) (*pgx.Conn, error) {
-	conn, err := connect(ctx, dsn)
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	// Send PostgreSQL text values through the destination column's input function.
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeExec
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}

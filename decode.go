@@ -57,10 +57,10 @@ func tuple(rel *pglogrepl.RelationMessage, data *pglogrepl.TupleData) (map[strin
 
 func (d *decoder) change(id uint32, operation string, before, after *pglogrepl.TupleData) error {
 	rel := d.relations[id]
-	if !d.active || rel == nil || rel.Namespace != "public" {
+	if !d.active || rel == nil {
 		return fmt.Errorf("unexpected change for relation %d", id)
 	}
-	event := ChangeEvent{Table: rel.RelationName, Operation: operation, TransactionID: d.xid}
+	event := ChangeEvent{Table: tableName(rel.Namespace, rel.RelationName), Operation: operation, TransactionID: d.xid}
 	var err error
 	if after != nil {
 		event.After, err = tuple(rel, after)
@@ -77,7 +77,7 @@ func (d *decoder) change(id uint32, operation string, before, after *pglogrepl.T
 	}
 	event.PrimaryKey = map[string]any{}
 	for _, col := range rel.Columns {
-		if col.Flags&1 == 0 || col.Name != "id" {
+		if col.Flags&1 == 0 || (rel.ReplicaIdentity == 'f' && col.Name != "id") {
 			continue
 		}
 		key := keyRow[col.Name]

@@ -28,7 +28,7 @@ func (s postgresSource) capture(ctx context.Context, q *queue, save func(context
 	return stream(ctx, conn, q.slot, start, save)
 }
 
-func snapshot(ctx context.Context, db *pgx.Conn, c config, point pglogrepl.CreateReplicationSlotResult) (transaction, error) {
+func snapshot(ctx context.Context, db *pgx.Conn, c config, point pglogrepl.CreateReplicationSlotResult, catalog map[string]tableInfo) (transaction, error) {
 	batch := transaction{Position: point.ConsistentPoint, Committed: time.Now()}
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
@@ -40,7 +40,12 @@ func snapshot(ctx context.Context, db *pgx.Conn, c config, point pglogrepl.Creat
 		return batch, err
 	}
 	for _, table := range c.Tables {
-		rows, err := tx.Query(ctx, "SELECT * FROM "+c.from(table)+" ORDER BY id", pgx.QueryResultFormats{pgx.TextFormatCode})
+		keys := catalog[table].keys()
+		var fields []string
+		for _, col := range catalog[table].Columns {
+			fields = append(fields, pgx.Identifier{col.Name}.Sanitize())
+		}
+		rows, err := tx.Query(ctx, "SELECT "+strings.Join(fields, ",")+" FROM "+c.from(table), pgx.QueryResultFormats{pgx.TextFormatCode})
 		if err != nil {
 			return batch, err
 		}
@@ -54,7 +59,11 @@ func snapshot(ctx context.Context, db *pgx.Conn, c config, point pglogrepl.Creat
 					row[field.Name] = value(field.DataTypeOID, raw)
 				}
 			}
-			batch.Events = append(batch.Events, ChangeEvent{EventID: fmt.Sprintf("%s:%d", batch.Position, len(batch.Events)), LSN: batch.Position, Operation: "INSERT", Table: table, PrimaryKey: map[string]any{"id": row["id"]}, After: row})
+			key := map[string]any{}
+			for _, name := range keys {
+				key[name] = row[name]
+			}
+			batch.Events = append(batch.Events, ChangeEvent{EventID: fmt.Sprintf("%s:%d", batch.Position, len(batch.Events)), LSN: batch.Position, Operation: "INSERT", Table: table, PrimaryKey: key, After: row})
 		}
 		if err = rows.Err(); err != nil {
 			return batch, err
@@ -69,6 +78,13 @@ func startSource(ctx context.Context, source string, c config, q *queue) (*pgcon
 		return nil, "", err
 	}
 	defer db.Close(context.Background())
+	catalog, err := discover(ctx, db)
+	if err != nil {
+		return nil, "", err
+	}
+	if err = c.checkCatalog(catalog); err != nil {
+		return nil, "", err
+	}
 	state, err := q.status(ctx)
 	if err != nil {
 		return nil, "", err
@@ -125,7 +141,7 @@ func startSource(ctx context.Context, source string, c config, q *queue) (*pgcon
 	if err != nil {
 		return nil, "", err
 	}
-	batch, err := snapshot(ctx, db, c, point)
+	batch, err := snapshot(ctx, db, c, point, catalog)
 	if err != nil {
 		return nil, "", err
 	}
