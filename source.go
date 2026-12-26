@@ -12,6 +12,22 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+type postgresSource struct {
+	dsn    string
+	config config
+	ready  func()
+}
+
+func (s postgresSource) capture(ctx context.Context, q *queue, save func(context.Context, transaction) error) error {
+	conn, start, err := startSource(ctx, s.dsn, s.config, q)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.Background())
+	s.ready()
+	return stream(ctx, conn, q.slot, start, save)
+}
+
 func snapshot(ctx context.Context, db *pgx.Conn, c config, point pglogrepl.CreateReplicationSlotResult) (transaction, error) {
 	batch := transaction{Position: point.ConsistentPoint, Committed: time.Now()}
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})

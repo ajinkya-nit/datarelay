@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 
-type Config = { tables: string[]; in_stock: boolean }
+type Config = { tables: string[]; in_stock: boolean; hide_email?: boolean }
 type Status = {
   source: string
   destination: string
@@ -20,6 +20,7 @@ function Dashboard() {
   const [busy, setBusy] = useState(false)
   const [tables, setTables] = useState(['products', 'orders', 'customers'])
   const [stock, setStock] = useState(false)
+  const [hideEmail, setHideEmail] = useState(false)
   const [rate, setRate] = useState(0)
 
   useEffect(() => {
@@ -51,7 +52,7 @@ function Dashboard() {
     try {
       const response = await fetch('/api/pipeline/' + action, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tables, in_stock: stock && tables.includes('products') })
+        body: JSON.stringify({ tables, in_stock: stock && tables.includes('products'), hide_email: hideEmail && tables.includes('customers') })
       })
       if (!response.ok) throw Error(await response.text())
       setStatus(await (await fetch('/api/pipeline')).json())
@@ -97,9 +98,11 @@ function Dashboard() {
         </div>
         {tables.includes('products') && <label className="mb-5 block"><input type="checkbox" checked={stock}
           onChange={e => setStock(e.target.checked)}/> Only products with positive stock</label>}
+        {tables.includes('customers') && <label className="mb-5 block"><input type="checkbox" checked={hideEmail}
+          onChange={e => setHideEmail(e.target.checked)}/> Omit customer email from delivery</label>}
         <button disabled={!tables.length || busy} onClick={() => change('create')}>Create and start pipeline</button>
       </section> : <>
-        <p className="mb-5 text-sm text-slate-300">{status.config.tables.join(' · ')} {status.config.in_stock && ' · In stock only'}</p>
+        <p className="mb-5 text-sm text-slate-300">{status.config.tables.join(' · ')} {status.config.in_stock && ' · In stock only'} {status.config.hide_email && ' · Email omitted'}</p>
         <section className="grid grid-cols-2 gap-3 md:grid-cols-5">
           {metrics.map(([label,value]) => <div key={label} className="panel">
             <h2>{label}</h2><p className="mt-3 text-xl font-semibold tabular-nums">{value}</p>

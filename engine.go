@@ -14,15 +14,27 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// A source owns its cursor. The sink must commit a whole batch or roll it back.
+type sourceConnector interface {
+	capture(context.Context, *queue, func(context.Context, transaction) error) error
+}
+
+type sinkConnector interface {
+	apply(context.Context, string, transaction) error
+	ping(context.Context) error
+	close()
+}
+
 type engine struct {
-	source, destination string
-	config              config
-	queue               *queue
-	wake                chan struct{}
-	mu                  sync.Mutex
-	health              map[string]string
-	failures            int64
-	recent              []string
+	source      sourceConnector
+	connectSink func(context.Context) (sinkConnector, error)
+	config      config
+	queue       *queue
+	wake        chan struct{}
+	mu          sync.Mutex
+	health      map[string]string
+	failures    int64
+	recent      []string
 }
 
 func (e *engine) report(stage, status string) {
@@ -68,14 +80,8 @@ func (e *engine) retry(ctx context.Context, stage string, run func(context.Conte
 
 func (e *engine) capture(ctx context.Context) error {
 	e.report("source", "connecting")
-	conn, start, err := startSource(ctx, e.source, e.config, e.queue)
-	if err != nil {
-		return err
-	}
-	defer conn.Close(context.Background())
-	e.report("source", "streaming")
-	e.notify()
-	return stream(ctx, conn, e.queue.slot, start, func(ctx context.Context, batch transaction) error {
+	return e.source.capture(ctx, e.queue, func(ctx context.Context, batch transaction) error {
+		e.report("source", "streaming")
 		if err := e.queue.save(ctx, batch); err != nil {
 			return err
 		}
@@ -109,11 +115,11 @@ func (e *engine) notify() {
 
 func (e *engine) delivery(ctx context.Context) error {
 	e.report("destination", "connecting")
-	conn, err := openSink(ctx, e.destination)
+	conn, err := e.connectSink(ctx)
 	if err != nil {
 		return err
 	}
-	defer conn.Close(context.Background())
+	defer conn.close()
 	e.report("destination", "connected")
 	for ctx.Err() == nil {
 		batch, err := e.queue.next(ctx)
@@ -123,7 +129,7 @@ func (e *engine) delivery(ctx context.Context) error {
 				return ctx.Err()
 			case <-e.wake:
 			case <-time.After(5 * time.Second):
-				if err := conn.Ping(ctx); err != nil {
+				if err := conn.ping(ctx); err != nil {
 					return err
 				}
 			}
@@ -132,7 +138,14 @@ func (e *engine) delivery(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err = deliver(ctx, conn, e.queue.pipeline, batch); err != nil {
+		if e.config.HideEmail {
+			for _, event := range batch.Events {
+				if event.Table == "customers" {
+					delete(event.After, "email")
+				}
+			}
+		}
+		if err = conn.apply(ctx, e.queue.pipeline, batch); err != nil {
 			return err
 		}
 		if err = e.queue.finish(ctx, batch); err != nil {
@@ -184,12 +197,25 @@ func launch(ctx context.Context, c config, path string, initialize, start, serve
 }
 
 func newEngine(source, destination, path string, c config) (*engine, error) {
-	id := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%q:%q:%v", source, destination, c))))
+	// Keep the original pipeline identity for existing queues.
+	key := fmt.Sprintf("%q:%q:{%v %t}", source, destination, c.Tables, c.InStock)
+	if c.HideEmail {
+		key += ":hide-email"
+	}
+	id := fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
 	q, err := openQueue(path, id)
 	if err != nil {
 		return nil, err
 	}
-	e := &engine{source: source, destination: destination, config: c, queue: q, wake: make(chan struct{}, 1), health: map[string]string{}}
+	e := &engine{config: c, queue: q, wake: make(chan struct{}, 1), health: map[string]string{}}
+	e.source = postgresSource{source, c, func() { e.report("source", "streaming"); e.notify() }}
+	e.connectSink = func(ctx context.Context) (sinkConnector, error) {
+		conn, err := openSink(ctx, destination)
+		if err != nil {
+			return nil, err
+		}
+		return postgresSink{conn}, nil
+	}
 	return e, nil
 }
 

@@ -10,6 +10,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+type postgresSink struct{ conn *pgx.Conn }
+
+func (s postgresSink) apply(ctx context.Context, pipeline string, batch transaction) error {
+	return deliver(ctx, s.conn, pipeline, batch)
+}
+func (s postgresSink) ping(ctx context.Context) error { return s.conn.Ping(ctx) }
+func (s postgresSink) close()                         { s.conn.Close(context.Background()) }
+
 func applyRow(ctx context.Context, tx pgx.Tx, event ChangeEvent) error {
 	if demoTables[event.Table] == "" {
 		return fmt.Errorf("unknown destination table %q", event.Table)

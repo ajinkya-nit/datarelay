@@ -29,13 +29,14 @@ func main() {
 	initialize := flag.Bool("setup", false, "create demo tables in both databases")
 	tables := flag.String("tables", "products,orders,customers", "comma-separated source tables")
 	filter := flag.Bool("in-stock", false, "replicate only products with positive stock")
+	hideEmail := flag.Bool("hide-email", false, "omit customer email from destination rows")
 	path := flag.String("state", "state/relay.db", "SQLite state file")
 	flag.Parse()
 
 	if *start || *initialize || *serve {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
-		c := config{Tables: strings.Split(*tables, ","), InStock: *filter}
+		c := config{Tables: strings.Split(*tables, ","), InStock: *filter, HideEmail: *hideEmail}
 		if err := launch(ctx, c, *path, *initialize, *start, *serve); err != nil {
 			log.Fatal(err)
 		}

@@ -16,8 +16,9 @@ var demoTables = map[string]string{
 }
 
 type config struct {
-	Tables  []string `json:"tables"`
-	InStock bool     `json:"in_stock"`
+	Tables    []string `json:"tables"`
+	InStock   bool     `json:"in_stock"`
+	HideEmail bool     `json:"hide_email,omitempty"`
 }
 
 func (c config) validate() error {
@@ -33,6 +34,9 @@ func (c config) validate() error {
 	}
 	if c.InStock && !seen["products"] {
 		return fmt.Errorf("stock filter requires products")
+	}
+	if c.HideEmail && !seen["customers"] {
+		return fmt.Errorf("email removal requires customers")
 	}
 	return nil
 }
