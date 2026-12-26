@@ -1,9 +1,9 @@
 # DataRelay
 
-DataRelay synchronizes three example tables from PostgreSQL to PostgreSQL. The Go
+DataRelay synchronizes PostgreSQL tables to PostgreSQL, Redis or Elasticsearch. The Go
 engine takes a consistent snapshot, captures committed changes with logical
 replication and delivers transactions in order. A React dashboard displays
-progress and controls one local pipeline.
+progress and controls multiple local pipelines.
 
 ## Run the demo
 
@@ -15,7 +15,9 @@ From the project root run:
 .\demo.ps1
 ```
 
-Open [the dashboard](http://127.0.0.1:8080). The script creates a local
+Open [the dashboard](http://127.0.0.1:8080). Sign in with the token in
+`state/dashboard.token` or set `DATARELAY_TOKEN` before starting the server.
+The script creates a local
 password in `.env` on first use, starts both databases, builds the dashboard
 and Go executable, and creates the example tables if needed. The source is
 `ecommerce` on port 5433 and the destination is `analytics` on 5434.
@@ -26,6 +28,45 @@ the dashboard before starting. For an existing pipeline this opens the dashboard
 with the workers paused. The configuration is stored next to `state/relay.db`.
 Keep the state directory, database volumes and `.env` together across restarts.
 Stop the Go process with Ctrl+C before starting another instance.
+
+## Configure a pipeline
+
+The default pipeline uses `DATARELAY_SOURCE` and `DATARELAY_DESTINATION`.
+To add a connection, set an environment variable such as
+`DATARELAY_SOURCE_SHOP` or `DATARELAY_DESTINATION_REPORTS` to its connection
+string before launch. The browser receives aliases and endpoint names. The
+server resolves credentials. Use lowercase pipeline names with letters, digits
+or underscores, beginning with a letter. Each named pipeline gets its own
+publication, slot, SQLite database and configuration under `state/relay.db.pipelines`.
+
+Choose **New pipeline**, select a source and destination, then choose the
+connector and tables. The catalog lists readable, permanent PostgreSQL tables
+with primary keys. Use `schema.table` outside the public schema. For PostgreSQL,
+prepare empty destination tables with compatible columns and keys first.
+Use separate targets for different pipelines. The mapping editor can rename
+tables and columns, omit non-key columns, and convert values to text,
+signed 64-bit integers or booleans. Conversion errors stop delivery at the
+failed batch so later transactions cannot overtake it.
+
+For the optional local connectors, run this after the demo has created `.env`.
+
+```powershell
+docker compose up -d redis elasticsearch
+```
+
+The demo script provides the `redis` and `search` aliases. Select Redis or
+Elasticsearch respectively. Redis stores JSON-encoded fields in hashes.
+Elasticsearch stores documents in one index per pipeline and table. Both
+derive stable IDs from the mapped key. Redis groups commands in a transaction.
+Elasticsearch writes documents individually, so a retry can replay a partially
+delivered batch. Allow time for Elasticsearch to start.
+
+The API requires a bearer token. Use `GET /api/pipelines` to list pipelines,
+`GET /api/tables?source=default` to discover tables, and
+`GET /api/pipelines/{name}` for progress. Send JSON POST requests to
+`/api/pipelines/{name}/create`, `/start`, `/pause` or `/recover` under the
+same pipeline path. The default pipeline also supports the original
+`/api/pipeline` routes. Pauses persist across restarts.
 
 ## Follow an event
 
@@ -56,7 +97,8 @@ docker compose exec destination psql -U datarelay -d analytics -c "SELECT * FROM
 4. [queue.go](queue.go) stores the batch and capture checkpoint atomically in SQLite. Only then can the stream acknowledge that WAL position. A crash before this commit leaves the source free to resend the transaction.
 5. [engine.go](engine.go) runs capture and delivery in separate goroutines. A buffered channel wakes the delivery worker. SQLite holds the actual work, so multiple wakeups can safely merge. Delivery stays sequential to preserve ordering.
 6. [sink.go](sink.go) commits changes and a unique pipeline/position marker together. A repeat delivery sees the existing marker and skips the writes. Only after this commit does SQLite remove the batch and advance delivery.
-7. [api.go](api.go) serves the dashboard and `GET /api/pipeline`. JSON POST requests to `/api/pipeline/create`, `/api/pipeline/pause` and `/api/pipeline/start` control the workers. The browser polls every 1.5 seconds.
+7. [manager.go](manager.go) authenticates requests and manages named workers. [monitor.go](monitor.go) checks retained WAL every ten seconds. The dashboard polls every 1.5 seconds and shows the latest 50 activity records from SQLite.
+8. [recovery.go](recovery.go) verifies a missing or lost slot before rebuilding. The new pipeline snapshots into a separate PostgreSQL schema or a new Redis or Elasticsearch namespace. The original remains paused. Verify the new copy before switching readers.
 
 ## Tests and measurements
 
@@ -70,20 +112,26 @@ $env:PGPORT = '5433'
 $env:PGUSER = 'datarelay'
 $env:PGDATABASE = 'ecommerce'
 $env:DATARELAY_INTEGRATION = '1'
+$env:DATARELAY_TEST_redis = "redis://:$($env:PGPASSWORD)@127.0.0.1:6380/0"
+$env:DATARELAY_TEST_elasticsearch = "http://elastic:$($env:PGPASSWORD)@127.0.0.1:9200"
 .\.tools\go\bin\go.exe test -v -count=1 -bench BenchmarkQueue -benchtime=1s ./...
 ```
 
-The integration test creates two temporary databases and a unique slot. It checks
-snapshot consistency, filter transitions, duplicate delivery and rollback. On
+Set the optional connector variables only for services that are running. The
+integration suite creates temporary databases and slots. It tests snapshots,
+filter transitions, composite keys, duplicate delivery, rollback, a simulated
+outage with queue restart, full row comparison and lost-slot recovery. On
 Windows amd64 with an Intel i5-10300H, two one-second queue runs measured
 33,081 and 43,193 rows/s. Each iteration saved, read and completed a 100-row
 batch. These figures cover SQLite and JSON only. One local live update took
-27 ms from source commit to delivery checkpoint.
+27 ms from source commit to delivery checkpoint. A separate end-to-end run
+delivered 1,000 rows in ten commits in 693 ms, about 1,443 rows/s. These are
+local measurements, and throughput varies with row size and database load.
 
 ## Current limits
 
-- One pipeline per process with a dedicated publication and slot. The three demo schemas use bigint IDs. The destination must be dedicated to the pipeline. Schema changes, TRUNCATE and other connectors are outside this version.
+- Schema changes, TRUNCATE, partitioned tables and generated columns are outside this version. The destination must be dedicated to the pipeline.
 - The positive-stock option sets `REPLICA IDENTITY FULL` on source products so PostgreSQL can evaluate old and new stock. Email omission applies at delivery. Pending data in SQLite still contains the source email.
-- The snapshot and each transaction are buffered in memory. Capture waits when pending payloads reach 64 MiB, so a single large transaction can exceed that threshold. The destination keeps a marker per transaction.
-- A stopped or paused pipeline can retain WAL. The local source has a 1 GiB slot retention setting. If the slot is lost, or initialization fails between slot creation and the first SQLite commit, inspect the publication, slot and state before rebuilding from a fresh snapshot.
-- This is a local development demo. The dashboard has no authentication. The API binds to loopback. The two demo databases use a shared development password.
+- Snapshots use 500-row chunks staged in one SQLite transaction. A failed initial copy can retry using its recorded bootstrap state. Live transactions are buffered in memory. Capture waits when pending payloads reach 64 MiB, so a large transaction or snapshot can exceed that threshold. PostgreSQL retains delivery markers.
+- A stopped or paused pipeline can retain WAL. The local source has a 1 GiB slot retention setting. A lost slot requires an explicit rebuild into fresh targets. Existing consumers must switch to those targets manually.
+- This is a local development demo. The API binds to loopback and uses a single bearer token. The demo services use a shared development password.
