@@ -1,0 +1,124 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+type queue struct {
+	db       *sql.DB
+	pipeline string
+}
+
+type progress struct {
+	Capture   string `json:"capture"`
+	Delivery  string `json:"delivery"`
+	Pending   int64  `json:"pending"`
+	Delivered int64  `json:"delivered"`
+	Bytes     int64  `json:"bytes"`
+	LatencyMS int64  `json:"latency_ms"`
+}
+
+func openQueue(path, pipeline string) (*queue, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	q := &queue{db: db, pipeline: pipeline}
+	_, err = db.Exec(`PRAGMA journal_mode=WAL;
+ PRAGMA synchronous=FULL;
+ PRAGMA busy_timeout=5000;
+ CREATE TABLE IF NOT EXISTS progress (
+ id INTEGER PRIMARY KEY CHECK(id=1), pipeline TEXT NOT NULL,
+ capture TEXT NOT NULL DEFAULT '', delivery TEXT NOT NULL DEFAULT '',
+ delivered INTEGER NOT NULL DEFAULT 0, latency INTEGER NOT NULL DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS pending (
+ seq INTEGER PRIMARY KEY, pos TEXT UNIQUE NOT NULL, payload BLOB NOT NULL, count INTEGER NOT NULL);
+ INSERT OR IGNORE INTO progress(id,pipeline) VALUES(1,?)`, pipeline)
+	if err == nil {
+		var stored string
+		err = db.QueryRow("SELECT pipeline FROM progress").Scan(&stored)
+		if err == nil && stored != pipeline {
+			err = errors.New("state belongs to another pipeline")
+		}
+	}
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return q, nil
+}
+
+func (q *queue) status(ctx context.Context) (progress, error) {
+	var p progress
+	err := q.db.QueryRowContext(ctx, `SELECT capture,delivery,delivered,latency,
+ (SELECT coalesce(sum(count),0) FROM pending),
+ (SELECT coalesce(sum(length(payload)),0) FROM pending) FROM progress`).Scan(&p.Capture, &p.Delivery, &p.Delivered, &p.LatencyMS, &p.Pending, &p.Bytes)
+	return p, err
+}
+
+func (q *queue) save(ctx context.Context, batch transaction) error {
+	payload, err := json.Marshal(batch)
+	if err != nil {
+		return err
+	}
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, "INSERT INTO pending(pos,payload,count) VALUES(?,?,?)", batch.Position, payload, len(batch.Events))
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE progress SET capture=?", batch.Position); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (q *queue) next(ctx context.Context) (transaction, error) {
+	var batch transaction
+	var payload []byte
+	err := q.db.QueryRowContext(ctx, "SELECT payload FROM pending ORDER BY seq LIMIT 1").Scan(&payload)
+	if err != nil {
+		return batch, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(payload))
+	decoder.UseNumber()
+	err = decoder.Decode(&batch)
+	return batch, err
+}
+
+func (q *queue) finish(ctx context.Context, batch transaction) error {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, "DELETE FROM pending WHERE pos=? AND seq=(SELECT min(seq) FROM pending)", batch.Position)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("queue order mismatch at %s", batch.Position)
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE progress SET delivery=?,delivered=delivered+?,latency=?", batch.Position, len(batch.Events), time.Since(batch.Committed).Milliseconds())
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
