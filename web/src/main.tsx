@@ -14,6 +14,7 @@ type Status = {
   wal_bytes?: number
   wal_status?:string
   alert?:string
+  recoverable?:boolean
   failures: number
   recent?: string[]
 }
@@ -72,7 +73,13 @@ function Dashboard() {
     setBusy(true)
     try {
       setError('')
-      await request(path+'/'+action,{})
+      const response=await request(path+'/'+action,{})
+      if(action==='recover'){
+        const next=await response.json()
+        setName(next.name)
+        setStatus(undefined)
+        return
+      }
       setStatus(await (await request(path)).json())
     } catch (e) {
       setError(String(e))
@@ -122,6 +129,7 @@ function Dashboard() {
     {creating && <Create request={request} created={n=>{setName(n);setStatus(undefined);setCreating(false)}} cancel={()=>setCreating(false)}/>}
     {!creating && status && <>
       {status.alert && <p role="alert" className="mt-4 text-orange-300">{status.alert}</p>}
+      {status.recoverable && <button disabled={busy} onClick={()=>change('recover')}>Rebuild into separate targets</button>}
       <section className="grid gap-5 py-8 md:grid-cols-2">
         {(['source','destination'] as const).map(side => <div key={side}>
           <h2>{side}</h2>

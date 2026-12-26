@@ -116,7 +116,8 @@ func (a *control) status(w http.ResponseWriter, r *http.Request) {
 		if a.cancel != nil && p.Pending > 0 && time.Since(e.lastDelivery) > 30*time.Second {
 			result["alert"] = "Delivery has stalled for more than 30 seconds"
 		}
-		if e.walStatus == "lost" {
+		if e.walStatus == "lost" || (e.walStatus == "missing" && p.Capture != "") {
+			result["recoverable"] = true
 			result["alert"] = "Replication slot lost. A fresh snapshot is required."
 		} else if e.walStatus == "unreserved" || e.walBytes > 768<<20 {
 			result["alert"] = "High WAL retention. Check source and destination connectivity."
@@ -155,8 +156,16 @@ func (a *control) change(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "create a pipeline first", 409)
 			return
 		}
+		if err := a.persistPause(false); err != nil {
+			http.Error(w, "cannot update state", 500)
+			return
+		}
 		a.start()
 	case "pause":
+		if err := a.persistPause(true); err != nil {
+			http.Error(w, "cannot update state", 500)
+			return
+		}
 		a.pause()
 	default:
 		http.NotFound(w, r)
@@ -202,7 +211,7 @@ func dashboard(ctx context.Context, source, destination, path string, c config, 
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	if start {
+	if start && a.shouldStart() {
 		a.start()
 	}
 	mux := http.NewServeMux()

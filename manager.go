@@ -123,7 +123,7 @@ func (m *manager) restore(start bool) error {
 		}
 		a.engine.queue.slot = "datarelay_" + name
 		m.pipelines[name] = a
-		if start {
+		if start && a.shouldStart() {
 			a.start()
 		}
 	}
@@ -195,6 +195,21 @@ func (m *manager) pipeline(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "GET" {
 		a.status(w, r)
+		return
+	}
+	if r.PathValue("action") == "recover" {
+		if !localJSON(r) {
+			http.Error(w, "local JSON requests only", 403)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		name, err := m.recover(ctx, a)
+		if err != nil {
+			http.Error(w, err.Error(), 409)
+			return
+		}
+		jsonResponse(w, map[string]string{"name": name})
 		return
 	}
 	a.change(w, r)

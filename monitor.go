@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"github.com/jackc/pgx/v5"
 	"time"
 )
 
@@ -23,7 +25,9 @@ func (e *engine) monitor(ctx context.Context) {
 			db.Close(context.Background())
 		}
 		cancel()
-		if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			status = "missing"
+		} else if err != nil {
 			status = "unavailable"
 		}
 		e.mu.Lock()
