@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+body { @apply bg-slate-950 text-slate-100 antialiased; }
+.panel { @apply rounded-xl border border-slate-800 bg-slate-900 p-5; }
+h2 { @apply text-sm font-medium capitalize text-slate-400; }
+button { @apply rounded-lg bg-teal-300 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-teal-200 disabled:opacity-50; }
+input { @apply mr-1 accent-teal-300; }
+code { @apply mt-2 block text-teal-200; }

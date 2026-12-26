@@ -22,15 +22,24 @@ type engine struct {
 	mu                  sync.Mutex
 	health              map[string]string
 	failures            int64
+	recent              []string
 }
 
 func (e *engine) report(stage, status string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.health[stage] != status {
-		log.Printf("%s: %s", stage, status)
+		e.record(stage + ": " + status)
 	}
 	e.health[stage] = status
+}
+
+func (e *engine) record(line string) {
+	log.Print(line)
+	e.recent = append(e.recent, time.Now().Format("15:04:05")+"  "+line)
+	if len(e.recent) > 12 {
+		e.recent = e.recent[1:]
+	}
 }
 
 func (e *engine) retry(ctx context.Context, stage string, run func(context.Context) error) {
@@ -129,7 +138,9 @@ func (e *engine) delivery(ctx context.Context) error {
 		if err = e.queue.finish(ctx, batch); err != nil {
 			return err
 		}
-		log.Printf("delivered %d changes at %s", len(batch.Events), batch.Position)
+		e.mu.Lock()
+		e.record(fmt.Sprintf("Delivered %d changes at %s", len(batch.Events), batch.Position))
+		e.mu.Unlock()
 	}
 	return ctx.Err()
 }
@@ -141,7 +152,7 @@ func (e *engine) run(ctx context.Context) {
 	workers.Wait()
 }
 
-func launch(ctx context.Context, c config, path string, initialize, start bool) error {
+func launch(ctx context.Context, c config, path string, initialize, start, serve bool) error {
 	if err := c.validate(); err != nil {
 		return err
 	}
@@ -156,19 +167,30 @@ func launch(ctx context.Context, c config, path string, initialize, start bool) 
 		if err := setup(ctx, source, destination); err != nil {
 			return err
 		}
-		if !start {
+		if !start && !serve {
 			return nil
 		}
 	}
-	id := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%q:%q:%v", source, destination, c))))
-	q, err := openQueue(path, id)
+	if serve {
+		return dashboard(ctx, source, destination, path, c, start)
+	}
+	e, err := newEngine(source, destination, path, c)
 	if err != nil {
 		return err
 	}
-	defer q.db.Close()
-	e := &engine{source: source, destination: destination, config: c, queue: q, wake: make(chan struct{}, 1), health: map[string]string{}}
+	defer e.queue.db.Close()
 	e.run(ctx)
 	return nil
+}
+
+func newEngine(source, destination, path string, c config) (*engine, error) {
+	id := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%q:%q:%v", source, destination, c))))
+	q, err := openQueue(path, id)
+	if err != nil {
+		return nil, err
+	}
+	e := &engine{source: source, destination: destination, config: c, queue: q, wake: make(chan struct{}, 1), health: map[string]string{}}
+	return e, nil
 }
 
 func checkEndpoints(source, destination string) error {
