@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
+import {Create} from './create'
 
 type Config = { tables: string[]; in_stock: boolean; hide_email?: boolean }
 type Status = {
@@ -10,6 +11,9 @@ type Status = {
   config?: Config
   progress?: { capture: string; delivery: string; pending: number; delivered: number; bytes: number; latency_ms: number }
   health?: Record<string, string>
+  wal_bytes?: number
+  wal_status?:string
+  alert?:string
   failures: number
   recent?: string[]
 }
@@ -18,18 +22,35 @@ function Dashboard() {
   const [status, setStatus] = useState<Status>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [tables, setTables] = useState(['products', 'orders', 'customers'])
-  const [stock, setStock] = useState(false)
-  const [hideEmail, setHideEmail] = useState(false)
+  const [token,setToken]=useState(sessionStorage.getItem('relay-token') || '')
+  const [name,setName]=useState('default')
+  const [names,setNames]=useState<string[]>([])
+  const [creating,setCreating]=useState(false)
+  const [loginError,setLoginError]=useState('')
+  const path='/api/pipelines/'+name
+  async function request(url:string,body?:unknown){
+    const response=await fetch(url,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+    if(response.status===401){
+      sessionStorage.removeItem('relay-token')
+      setToken('')
+      setLoginError('Check your dashboard token.')
+    }
+    if(!response.ok)throw Error(await response.text())
+    return response
+  }
   const [rate, setRate] = useState(0)
 
   useEffect(() => {
+    if(!token)return
     const controller = new AbortController()
     let previous: { count: number; at: number } | undefined
     let timer: number
     async function refresh() {
       try {
-        const response = await fetch('/api/pipeline', { signal: controller.signal })
+        const response = await request(path)
+        const list=await (await request('/api/pipelines')).json()
+        if(controller.signal.aborted)return
+        setNames(list)
         if (!response.ok) throw Error('Could not read pipeline status')
         const data: Status = await response.json()
         const now = performance.now()
@@ -37,7 +58,7 @@ function Dashboard() {
         if (previous) setRate(Math.max(0, (count - previous.count) * 1000 / (now - previous.at)))
         previous = { count, at: now }
         setStatus(data)
-        setError('')
+        setError(old=>old.startsWith('Dashboard disconnected')?'':old)
       } catch {
         if (!controller.signal.aborted) setError('Dashboard disconnected. Retrying…')
       }
@@ -45,17 +66,14 @@ function Dashboard() {
     }
     refresh()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [])
+  }, [token,name])
 
   async function change(action: string) {
     setBusy(true)
     try {
-      const response = await fetch('/api/pipeline/' + action, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tables, in_stock: stock && tables.includes('products'), hide_email: hideEmail && tables.includes('customers') })
-      })
-      if (!response.ok) throw Error(await response.text())
-      setStatus(await (await fetch('/api/pipeline')).json())
+      setError('')
+      await request(path+'/'+action,{})
+      setStatus(await (await request(path)).json())
     } catch (e) {
       setError(String(e))
     } finally {
@@ -63,6 +81,20 @@ function Dashboard() {
     }
   }
 
+  if(!token)return <main className="mx-auto max-w-md px-5 py-20">
+    <form className="panel space-y-5" onSubmit={e=>{
+      e.preventDefault()
+      const value=String(new FormData(e.currentTarget).get('token')).trim()
+      sessionStorage.setItem('relay-token',value)
+      setToken(value)
+    }}>
+      <h1 className="text-2xl font-bold">DataRelay</h1>
+      <label>Dashboard token<input name="token" type="password" required autoComplete="off"/></label>
+      <p className="text-sm text-slate-400">Use the token in state/dashboard.token or your configured DATARELAY_TOKEN.</p>
+      {loginError && <p role="alert">{loginError}</p>}
+      <button>Sign in</button>
+    </form>
+  </main>
   const p = status?.progress
   const metrics = p ? [
     ['Rows delivered', p.delivered.toLocaleString()],
@@ -74,13 +106,22 @@ function Dashboard() {
   return <main className="mx-auto max-w-5xl px-5 py-10 md:py-16">
     <header className="flex items-center justify-between gap-3 border-b border-slate-700 pb-5">
       <h1 className="text-2xl font-bold tracking-tight">Data<span className="text-teal-300">Relay</span></h1>
-      {status?.config && <button disabled={busy} onClick={() => change(status.running ? 'pause' : 'start')}>
+      <div className="flex flex-wrap items-center gap-3">
+      <select aria-label="Pipeline" value={name} onChange={e=>{setStatus(undefined);setName(e.target.value);setCreating(false);setError('')}}>
+        {names.map(n=><option key={n}>{n}</option>)}
+      </select>
+      <button onClick={()=>setCreating(!creating)}>{creating?'Back':'New pipeline'}</button>
+      <button onClick={()=>{sessionStorage.removeItem('relay-token');setToken('');setStatus(undefined)}}>Sign out</button>
+      </div>
+      {!creating && status?.config && <button disabled={busy} onClick={() => change(status.running ? 'pause' : 'start')}>
         {status.running ? 'Pause pipeline' : 'Resume pipeline'}
       </button>}
     </header>
     {error && <p role="alert" className="mt-4 text-orange-300">{error}</p>}
     {!status && !error && <p className="py-6">Connecting…</p>}
-    {status && <>
+    {creating && <Create request={request} created={n=>{setName(n);setStatus(undefined);setCreating(false)}} cancel={()=>setCreating(false)}/>}
+    {!creating && status && <>
+      {status.alert && <p role="alert" className="mt-4 text-orange-300">{status.alert}</p>}
       <section className="grid gap-5 py-8 md:grid-cols-2">
         {(['source','destination'] as const).map(side => <div key={side}>
           <h2>{side}</h2>
@@ -90,27 +131,17 @@ function Dashboard() {
           </p>}
         </div>)}
       </section>
-      {!status.config ? <section className="panel">
-        <h2>Tables to synchronize</h2>
-        <div className="my-5 flex flex-wrap gap-5">
-          {['products','orders','customers'].map(t => <label key={t}><input type="checkbox" checked={tables.includes(t)}
-            onChange={e => setTables(e.target.checked ? [...tables,t] : tables.filter(v => v !== t))}/> {t}</label>)}
-        </div>
-        {tables.includes('products') && <label className="mb-5 block"><input type="checkbox" checked={stock}
-          onChange={e => setStock(e.target.checked)}/> Only products with positive stock</label>}
-        {tables.includes('customers') && <label className="mb-5 block"><input type="checkbox" checked={hideEmail}
-          onChange={e => setHideEmail(e.target.checked)}/> Omit customer email from delivery</label>}
-        <button disabled={!tables.length || busy} onClick={() => change('create')}>Create and start pipeline</button>
-      </section> : <>
+      {!status.config ? <button onClick={()=>setCreating(true)}>Configure a pipeline</button> : <>
         <p className="mb-5 text-sm text-slate-300">{status.config.tables.join(' · ')} {status.config.in_stock && ' · In stock only'} {status.config.hide_email && ' · Email omitted'}</p>
         <section className="grid grid-cols-2 gap-3 md:grid-cols-5">
           {metrics.map(([label,value]) => <div key={label} className="panel">
             <h2>{label}</h2><p className="mt-3 text-xl font-semibold tabular-nums">{value}</p>
           </div>)}
         </section>
-        <section className="panel my-5 grid gap-5 md:grid-cols-3">
+        <section className="panel my-5 grid gap-5 md:grid-cols-4">
           <div><h2>Capture position</h2><code>{p?.capture || '—'}</code></div>
           <div><h2>Delivery position</h2><code>{p?.delivery || '—'}</code></div>
+          <div><h2>Retained WAL</h2><code>{((status.wal_bytes??0)/1048576).toFixed(1)} MiB · {status.wal_status || "—"}</code></div>
           <div><h2>Queued data</h2><code>{((p?.bytes ?? 0)/1024).toFixed(1)} KiB</code></div>
         </section>
         <section className="panel">

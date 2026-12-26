@@ -16,11 +16,13 @@ var demoTables = map[string]string{
 }
 
 type config struct {
-	Kind      string             `json:"kind,omitempty"`
-	Mappings  map[string]mapping `json:"mappings,omitempty"`
-	Tables    []string           `json:"tables"`
-	InStock   bool               `json:"in_stock"`
-	HideEmail bool               `json:"hide_email,omitempty"`
+	SourceRef      string             `json:"source_ref,omitempty"`
+	DestinationRef string             `json:"destination_ref,omitempty"`
+	Kind           string             `json:"kind,omitempty"`
+	Mappings       map[string]mapping `json:"mappings,omitempty"`
+	Tables         []string           `json:"tables"`
+	InStock        bool               `json:"in_stock"`
+	HideEmail      bool               `json:"hide_email,omitempty"`
 }
 
 func (c config) validate() error {

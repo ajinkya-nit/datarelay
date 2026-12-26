@@ -209,6 +209,9 @@ func newEngine(source, destination, path string, c config) (*engine, error) {
 	if c.Kind != "" && c.Kind != "postgres" {
 		key += ":" + c.Kind
 	}
+	if c.SourceRef != "" || c.DestinationRef != "" {
+		key += fmt.Sprintf("%q:%q", c.SourceRef, c.DestinationRef)
+	}
 	if len(c.Mappings) > 0 {
 		data, err := json.Marshal(c.Mappings)
 		if err != nil {

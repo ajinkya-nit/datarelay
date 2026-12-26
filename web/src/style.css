@@ -5,4 +5,7 @@ body { @apply bg-slate-950 text-slate-100 antialiased; }
 h2 { @apply text-sm font-medium capitalize text-slate-400; }
 button { @apply rounded-lg bg-teal-300 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-teal-200 disabled:opacity-50; }
 input { @apply mr-1 accent-teal-300; }
+input:not([type=checkbox]), select { @apply rounded-md border border-slate-600 bg-slate-950 px-3 py-2 text-sm text-slate-100; }
+label input:not([type=checkbox]), label select { @apply mt-1 block w-full; }
+header { @apply flex-wrap; }
 code { @apply mt-2 block text-teal-200; }

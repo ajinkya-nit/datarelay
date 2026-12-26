@@ -19,6 +19,7 @@ import (
 const address = "127.0.0.1:8080"
 
 type control struct {
+	name                      string
 	mu                        sync.Mutex
 	ctx                       context.Context
 	source, destination, path string
@@ -31,12 +32,21 @@ func (a *control) create(c config) error {
 	if err := c.validate(); err != nil {
 		return err
 	}
+	if a.name == "" && (c.SourceRef != "" || c.DestinationRef != "") {
+		return errors.New("use a named pipeline for connection aliases")
+	}
+	if err := checkConnections(c, a.source, a.destination); err != nil {
+		return err
+	}
 	if a.engine != nil {
 		return errors.New("pipeline already configured")
 	}
 	e, err := newEngine(a.source, a.destination, a.path, c)
 	if err != nil {
 		return err
+	}
+	if a.name != "" {
+		e.queue.slot = "datarelay_" + a.name
 	}
 	data, err := json.Marshal(c)
 	if err == nil {
@@ -118,7 +128,7 @@ func (a *control) status(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *control) change(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("Content-Type") != "application/json" || (r.Header.Get("Origin") != "" && r.Header.Get("Origin") != "http://"+address) {
+	if !localJSON(r) {
 		http.Error(w, "local JSON requests only", 403)
 		return
 	}
@@ -131,9 +141,7 @@ func (a *control) change(w http.ResponseWriter, r *http.Request) {
 	switch r.PathValue("action") {
 	case "create":
 		var c config
-		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&c); err != nil {
+		if err := decodeConfig(w, r, &c); err != nil {
 			http.Error(w, "invalid configuration", 400)
 			return
 		}
@@ -167,14 +175,12 @@ func dashboard(ctx context.Context, source, destination, path string, c config, 
 	}
 	defer listener.Close()
 	a := &control{ctx: ctx, source: source, destination: destination, path: path}
-	defer func() {
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		a.pause()
-		if a.engine != nil {
-			a.engine.queue.db.Close()
-		}
-	}()
+	token, err := dashboardToken(path)
+	if err != nil {
+		return err
+	}
+	m := &manager{root: a, token: token, pipelines: map[string]*control{"default": a}}
+	defer m.close()
 	data, err := os.ReadFile(path + ".json")
 	if err == nil {
 		if err := json.Unmarshal(data, &c); err != nil {
@@ -200,8 +206,10 @@ func dashboard(ctx context.Context, source, destination, path string, c config, 
 		a.start()
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/pipeline", a.status)
-	mux.HandleFunc("POST /api/pipeline/{action}", a.change)
+	if err = m.restore(start); err != nil {
+		return err
+	}
+	m.routes(mux)
 	mux.Handle("GET /", http.FileServer(http.Dir(filepath.Join("web", "dist"))))
 	server := http.Server{ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != address && r.Host != "localhost:8080" {
