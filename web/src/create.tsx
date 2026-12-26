@@ -52,7 +52,7 @@ export function Create({request,created,cancel}:{
     }catch(error){setError(String(error))}
     finally{setBusy(false)}
   }
-  return <section className="panel mt-6">
+  return <section className="panel">
     <h2>New pipeline</h2>
     <div className="my-5 grid gap-4 md:grid-cols-2">
       <label>Name<input required placeholder="inventory" value={name} onChange={e=>setName(e.target.value)}/></label>
@@ -70,7 +70,7 @@ export function Create({request,created,cancel}:{
         {rule && <div className="mt-3 space-y-3">
           <label>Target table<input value={rule.target} onChange={e=>update(t.name,{target:e.target.value})}/></label>
           {t.columns.map(c=><div className="grid items-center gap-2 md:grid-cols-4" key={c.name}>
-            <span>{c.name} <small className="text-slate-400">{c.type} {c.key && '· key'}</small></span>
+            <span>{c.name} <small>{c.type} {c.key && '· key'}</small></span>
             <input aria-label={'Rename '+c.name} placeholder={c.name} value={rule.rename[c.name]??''}
               onChange={e=>update(t.name,{rename:{...rule.rename,[c.name]:e.target.value}})}/>
             {!c.key && <>
@@ -90,9 +90,9 @@ export function Create({request,created,cancel}:{
       </div>
     })}
     {rules.products && <label className="mt-4 block"><input type="checkbox" checked={stock} onChange={e=>setStock(e.target.checked)}/> Only products with positive stock</label>}
-    {error && <p role="alert" className="mt-4 text-orange-300">{error}</p>}
+    {error && <p role="alert" className="mt-4 warning">{error}</p>}
     <div className="mt-5 flex gap-3">
-      <button disabled={busy || !/^[a-z][a-z0-9_-]{0,31}$/.test(name) || !Object.keys(rules).length} onClick={save}>Create and start</button>
+      <button className="primary" disabled={busy || !/^[a-z][a-z0-9_-]{0,31}$/.test(name) || !Object.keys(rules).length} onClick={save}>Create and start</button>
       <button onClick={cancel}>Cancel</button>
     </div>
   </section>
