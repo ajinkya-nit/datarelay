@@ -1,2 +1,6 @@
 /.tools/
 /.env
+/state/
+/web/node_modules/
+/web/dist/
+/datarelay.exe

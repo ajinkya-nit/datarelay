@@ -1,6 +1,7 @@
 services:
   source:
     image: postgres:17
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_slot_wal_keep_size=1GB"]
     environment:
       POSTGRES_USER: datarelay
       POSTGRES_DB: ecommerce
@@ -15,5 +16,22 @@ services:
       timeout: 3s
       retries: 20
 
+  destination:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: datarelay
+      POSTGRES_DB: analytics
+      POSTGRES_PASSWORD: ${PGPASSWORD:?Set PGPASSWORD for the local database}
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - destination-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "datarelay", "-d", "analytics"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
 volumes:
   source-data:
+  destination-data:
