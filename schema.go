@@ -1,0 +1,85 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+var demoTables = map[string]string{
+	"products":  "id bigint PRIMARY KEY, name text NOT NULL, stock integer NOT NULL",
+	"orders":    "id bigint PRIMARY KEY, product_id bigint NOT NULL, quantity integer NOT NULL",
+	"customers": "id bigint PRIMARY KEY, name text NOT NULL, email text",
+}
+
+type config struct {
+	Tables  []string `json:"tables"`
+	InStock bool     `json:"in_stock"`
+}
+
+func (c config) validate() error {
+	if len(c.Tables) == 0 {
+		return fmt.Errorf("select at least one table")
+	}
+	seen := map[string]bool{}
+	for _, table := range c.Tables {
+		if demoTables[table] == "" || seen[table] {
+			return fmt.Errorf("unknown or repeated table %q", table)
+		}
+		seen[table] = true
+	}
+	if c.InStock && !seen["products"] {
+		return fmt.Errorf("stock filter requires products")
+	}
+	return nil
+}
+
+func (c config) from(table string) string {
+	name := pgx.Identifier{"public", table}.Sanitize()
+	if table == "products" && c.InStock {
+		name += " WHERE (stock > 0)"
+	}
+	return name
+}
+
+func (c config) publicationSQL() string {
+	tables := make([]string, 0, len(c.Tables))
+	for _, table := range c.Tables {
+		tables = append(tables, c.from(table))
+	}
+	return "CREATE PUBLICATION " + publication + " FOR TABLE " + strings.Join(tables, ",") + " WITH (publish='insert,update,delete')"
+}
+
+func createTables(ctx context.Context, conn *pgx.Conn) error {
+	for table, columns := range demoTables {
+		_, err := conn.Exec(ctx, "CREATE TABLE IF NOT EXISTS "+pgx.Identifier{"public", table}.Sanitize()+" ("+columns+")")
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func connect(ctx context.Context, dsn string) (*pgx.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return pgx.Connect(ctx, dsn)
+}
+
+func setup(ctx context.Context, source, destination string) error {
+	for _, dsn := range []string{source, destination} {
+		conn, err := connect(ctx, dsn)
+		if err != nil {
+			return err
+		}
+		err = createTables(ctx, conn)
+		conn.Close(context.Background())
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

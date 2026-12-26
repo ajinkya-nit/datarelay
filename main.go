@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
+	"os"
+	"os/signal"
+	"strings"
 )
 
 // ChangeEvent describes one row change in a committed transaction.
@@ -20,7 +24,22 @@ type ChangeEvent struct {
 
 func main() {
 	checkSource := flag.Bool("check-source", false, "connect to the source database and print its identity")
+	start := flag.Bool("run", false, "run the synchronization pipeline")
+	initialize := flag.Bool("setup", false, "create demo tables in both databases")
+	tables := flag.String("tables", "products,orders,customers", "comma-separated source tables")
+	filter := flag.Bool("in-stock", false, "replicate only products with positive stock")
+	path := flag.String("state", "state/relay.db", "SQLite state file")
 	flag.Parse()
+
+	if *start || *initialize {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		c := config{Tables: strings.Split(*tables, ","), InStock: *filter}
+		if err := launch(ctx, c, *path, *initialize, *start); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	if *checkSource {
 		if err := checkPostgres(); err != nil {
