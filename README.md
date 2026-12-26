@@ -13,8 +13,30 @@ Run it from the project root with `go run .`. If you installed Go in
 `.tools` on Windows, use `.\.tools\go\bin\go.exe run .` in PowerShell.
 
 In `main.go`, the `ChangeEvent` struct groups the fields of a change.
-The JSON tags control their names in the output. Try changing the stock
-count to 48 and running the program again. Which JSON field changed?
+The JSON tags control their names in the output.
+
+## Milestone 1 · Connect to the source
+
+Start Docker Desktop, then run these commands in PowerShell from the project
+root. The first command creates a local password only on the first run.
+Compose reads it from `.env` and PostgreSQL stores its data in a named volume.
+
+```powershell
+if (!(Test-Path .env)) {
+    Set-Content .env ('PGPASSWORD=' + [guid]::NewGuid().ToString('N')) -Encoding ascii
+}
+docker compose up -d --wait source
+$env:PGHOST = '127.0.0.1'
+$env:PGPORT = '5433'
+$env:PGUSER = 'datarelay'
+$env:PGDATABASE = 'ecommerce'
+$env:PGPASSWORD = (Get-Content .env -Raw).Trim().Split('=', 2)[1]
+.\.tools\go\bin\go.exe run . --check-source
+```
+
+Use `go run . --check-source` if Go is on your PATH. The check reads the
+database name and user from PostgreSQL to confirm where the connection landed.
+Run `docker compose stop source` to stop the database and keep its data.
 
 ## Roadmap
 

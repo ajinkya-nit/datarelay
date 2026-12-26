@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"log"
 )
@@ -18,6 +19,16 @@ type ChangeEvent struct {
 }
 
 func main() {
+	checkSource := flag.Bool("check-source", false, "connect to the source database and print its identity")
+	flag.Parse()
+
+	if *checkSource {
+		if err := checkPostgres(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
 	event := ChangeEvent{
 		EventID:       "evt_001",
 		Operation:     "UPDATE",
