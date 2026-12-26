@@ -11,10 +11,9 @@ import (
 	"github.com/jackc/pgx/v5/pgproto3"
 )
 
-const slot = "datarelay_v1"
 const publication = "datarelay_v1"
 
-func stream(ctx context.Context, conn *pgconn.PgConn, start string, save func(context.Context, transaction) error) error {
+func stream(ctx context.Context, conn *pgconn.PgConn, slot, start string, save func(context.Context, transaction) error) error {
 	position, err := pglogrepl.ParseLSN(start)
 	if err != nil {
 		return err

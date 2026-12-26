@@ -17,6 +17,7 @@ import (
 type queue struct {
 	db       *sql.DB
 	pipeline string
+	slot     string
 }
 
 type progress struct {
@@ -37,7 +38,7 @@ func openQueue(path, pipeline string) (*queue, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	q := &queue{db: db, pipeline: pipeline}
+	q := &queue{db: db, pipeline: pipeline, slot: "datarelay_v1"}
 	_, err = db.Exec(`PRAGMA journal_mode=WAL;
  PRAGMA synchronous=FULL;
  PRAGMA busy_timeout=5000;

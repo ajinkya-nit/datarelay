@@ -75,7 +75,7 @@ func (e *engine) capture(ctx context.Context) error {
 	defer conn.Close(context.Background())
 	e.report("source", "streaming")
 	e.notify()
-	return stream(ctx, conn, start, func(ctx context.Context, batch transaction) error {
+	return stream(ctx, conn, e.queue.slot, start, func(ctx context.Context, batch transaction) error {
 		if err := e.queue.save(ctx, batch); err != nil {
 			return err
 		}

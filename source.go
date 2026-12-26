@@ -70,7 +70,7 @@ func startSource(ctx context.Context, source string, c config, q *queue) (*pgcon
 		}
 	}()
 	var confirmed string
-	err = db.QueryRow(ctx, `SELECT coalesce(confirmed_flush_lsn::text,'') FROM pg_replication_slots WHERE slot_name=$1 AND database=current_database() AND plugin='pgoutput' AND wal_status<>'lost'`, slot).Scan(&confirmed)
+	err = db.QueryRow(ctx, `SELECT coalesce(confirmed_flush_lsn::text,'') FROM pg_replication_slots WHERE slot_name=$1 AND database=current_database() AND plugin='pgoutput' AND wal_status<>'lost'`, q.slot).Scan(&confirmed)
 	if state.Capture != "" {
 		if err != nil {
 			return nil, "", fmt.Errorf("source slot missing or lost: %w", err)
@@ -96,10 +96,16 @@ func startSource(ctx context.Context, source string, c config, q *queue) (*pgcon
 		return nil, "", err
 	}
 	// Own a dedicated publication. A pre-existing one may belong to another pipeline.
+	if c.InStock {
+		// PostgreSQL needs the previous stock value to classify filter transitions.
+		if _, err = db.Exec(ctx, "ALTER TABLE public.products REPLICA IDENTITY FULL"); err != nil {
+			return nil, "", err
+		}
+	}
 	if _, err = db.Exec(ctx, c.publicationSQL()); err != nil {
 		return nil, "", err
 	}
-	point, err := pglogrepl.CreateReplicationSlot(ctx, repl, slot, "pgoutput", pglogrepl.CreateReplicationSlotOptions{SnapshotAction: "EXPORT_SNAPSHOT"})
+	point, err := pglogrepl.CreateReplicationSlot(ctx, repl, q.slot, "pgoutput", pglogrepl.CreateReplicationSlotOptions{SnapshotAction: "EXPORT_SNAPSHOT"})
 	if err != nil {
 		return nil, "", err
 	}

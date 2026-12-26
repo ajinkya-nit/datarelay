@@ -77,7 +77,7 @@ func (d *decoder) change(id uint32, operation string, before, after *pglogrepl.T
 	}
 	event.PrimaryKey = map[string]any{}
 	for _, col := range rel.Columns {
-		if col.Flags&1 == 0 {
+		if col.Flags&1 == 0 || col.Name != "id" {
 			continue
 		}
 		key := keyRow[col.Name]
