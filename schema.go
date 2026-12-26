@@ -16,6 +16,7 @@ var demoTables = map[string]string{
 }
 
 type config struct {
+	Kind      string             `json:"kind,omitempty"`
 	Mappings  map[string]mapping `json:"mappings,omitempty"`
 	Tables    []string           `json:"tables"`
 	InStock   bool               `json:"in_stock"`
@@ -23,6 +24,11 @@ type config struct {
 }
 
 func (c config) validate() error {
+	switch c.Kind {
+	case "", "postgres", "redis", "elasticsearch":
+	default:
+		return fmt.Errorf("unknown destination type")
+	}
 	if len(c.Tables) == 0 {
 		return fmt.Errorf("select at least one table")
 	}

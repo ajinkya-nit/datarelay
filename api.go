@@ -73,14 +73,21 @@ func (a *control) pause() {
 }
 
 func endpoint(dsn string) string {
-	cfg, _ := pgx.ParseConfig(dsn)
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return "Configured destination"
+	}
 	return fmt.Sprintf("%s:%d / %s", cfg.Host, cfg.Port, cfg.Database)
 }
 
 func (a *control) status(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	result := map[string]any{"source": endpoint(a.source), "destination": endpoint(a.destination), "running": a.cancel != nil}
+	target := endpoint(a.destination)
+	if a.engine != nil && a.engine.config.Kind != "" && a.engine.config.Kind != "postgres" {
+		target = a.engine.config.Kind
+	}
+	result := map[string]any{"source": endpoint(a.source), "destination": target, "running": a.cancel != nil}
 	if e := a.engine; e != nil {
 		p, err := e.queue.status(r.Context())
 		if err != nil {
@@ -94,6 +101,16 @@ func (a *control) status(w http.ResponseWriter, r *http.Request) {
 		result["health"] = e.health
 		result["failures"] = e.failures
 		result["recent"] = e.recent
+		result["wal_bytes"] = e.walBytes
+		result["wal_status"] = e.walStatus
+		if a.cancel != nil && p.Pending > 0 && time.Since(e.lastDelivery) > 30*time.Second {
+			result["alert"] = "Delivery has stalled for more than 30 seconds"
+		}
+		if e.walStatus == "lost" {
+			result["alert"] = "Replication slot lost. A fresh snapshot is required."
+		} else if e.walStatus == "unreserved" || e.walBytes > 768<<20 {
+			result["alert"] = "High WAL retention. Check source and destination connectivity."
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")

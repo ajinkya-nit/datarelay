@@ -49,6 +49,7 @@ func openQueue(path, pipeline string) (*queue, error) {
  CREATE TABLE IF NOT EXISTS pending (
  seq INTEGER PRIMARY KEY, pos TEXT UNIQUE NOT NULL, payload BLOB NOT NULL, count INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS bootstrap (slot TEXT PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, message TEXT NOT NULL);
  INSERT OR IGNORE INTO progress(id,pipeline) VALUES(1,?)`, pipeline)
 	if err == nil {
 		var stored string
@@ -62,6 +63,29 @@ func openQueue(path, pipeline string) (*queue, error) {
 		return nil, err
 	}
 	return q, nil
+}
+
+func (q *queue) logActivity(message string) {
+	_, err := q.db.Exec("INSERT INTO activity(message) VALUES(?)", message)
+	if err == nil {
+		_, _ = q.db.Exec("DELETE FROM activity WHERE id <= (SELECT max(id)-500 FROM activity)")
+	}
+}
+
+func (q *queue) history() []string {
+	rows, err := q.db.Query("SELECT message FROM activity ORDER BY id DESC LIMIT 50")
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var recent []string
+	for rows.Next() {
+		var line string
+		if rows.Scan(&line) == nil {
+			recent = append([]string{line}, recent...)
+		}
+	}
+	return recent
 }
 
 func (q *queue) status(ctx context.Context) (progress, error) {

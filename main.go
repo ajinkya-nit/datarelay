@@ -25,6 +25,7 @@ type ChangeEvent struct {
 func main() {
 	checkSource := flag.Bool("check-source", false, "connect to the source database and print its identity")
 	start := flag.Bool("run", false, "run the synchronization pipeline")
+	kind := flag.String("kind", "postgres", "destination type: postgres, redis or elasticsearch")
 	serve := flag.Bool("serve", false, "serve the local dashboard and API on 127.0.0.1:8080")
 	initialize := flag.Bool("setup", false, "create demo tables in both databases")
 	tables := flag.String("tables", "products,orders,customers", "comma-separated source tables")
@@ -36,7 +37,7 @@ func main() {
 	if *start || *initialize || *serve {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
-		c := config{Tables: strings.Split(*tables, ","), InStock: *filter, HideEmail: *hideEmail}
+		c := config{Tables: strings.Split(*tables, ","), InStock: *filter, HideEmail: *hideEmail, Kind: *kind}
 		if err := launch(ctx, c, *path, *initialize, *start, *serve); err != nil {
 			log.Fatal(err)
 		}

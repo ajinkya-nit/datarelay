@@ -27,15 +27,18 @@ type sinkConnector interface {
 }
 
 type engine struct {
-	source      sourceConnector
-	connectSink func(context.Context) (sinkConnector, error)
-	config      config
-	queue       *queue
-	wake        chan struct{}
-	mu          sync.Mutex
-	health      map[string]string
-	failures    int64
-	recent      []string
+	source       sourceConnector
+	connectSink  func(context.Context) (sinkConnector, error)
+	config       config
+	queue        *queue
+	wake         chan struct{}
+	mu           sync.Mutex
+	health       map[string]string
+	failures     int64
+	recent       []string
+	walBytes     int64
+	walStatus    string
+	lastDelivery time.Time
 }
 
 func (e *engine) report(stage, status string) {
@@ -49,8 +52,10 @@ func (e *engine) report(stage, status string) {
 
 func (e *engine) record(line string) {
 	log.Print(line)
-	e.recent = append(e.recent, time.Now().Format("15:04:05")+"  "+line)
-	if len(e.recent) > 12 {
+	entry := time.Now().Format("2006-01-02 15:04:05") + "  " + line
+	e.queue.logActivity(entry)
+	e.recent = append(e.recent, entry)
+	if len(e.recent) > 50 {
 		e.recent = e.recent[1:]
 	}
 }
@@ -149,6 +154,7 @@ func (e *engine) delivery(ctx context.Context) error {
 			return err
 		}
 		e.mu.Lock()
+		e.lastDelivery = time.Now()
 		e.record(fmt.Sprintf("Delivered %d changes at %s", len(batch.Events), batch.Position))
 		e.mu.Unlock()
 	}
@@ -159,6 +165,7 @@ func (e *engine) run(ctx context.Context) {
 	var workers sync.WaitGroup
 	workers.Go(func() { e.retry(ctx, "source", e.capture) })
 	workers.Go(func() { e.retry(ctx, "destination", e.delivery) })
+	workers.Go(func() { e.monitor(ctx) })
 	workers.Wait()
 }
 
@@ -170,10 +177,10 @@ func launch(ctx context.Context, c config, path string, initialize, start, serve
 	if destination == "" {
 		return errors.New("set DATARELAY_DESTINATION")
 	}
-	if err := checkEndpoints(source, destination); err != nil {
+	if err := checkConnections(c, source, destination); err != nil {
 		return err
 	}
-	if initialize {
+	if initialize && (c.Kind == "" || c.Kind == "postgres") {
 		if err := setup(ctx, source, destination); err != nil {
 			return err
 		}
@@ -199,6 +206,9 @@ func newEngine(source, destination, path string, c config) (*engine, error) {
 	if c.HideEmail {
 		key += ":hide-email"
 	}
+	if c.Kind != "" && c.Kind != "postgres" {
+		key += ":" + c.Kind
+	}
 	if len(c.Mappings) > 0 {
 		data, err := json.Marshal(c.Mappings)
 		if err != nil {
@@ -212,8 +222,16 @@ func newEngine(source, destination, path string, c config) (*engine, error) {
 		return nil, err
 	}
 	e := &engine{config: c, queue: q, wake: make(chan struct{}, 1), health: map[string]string{}}
+	e.recent = q.history()
+	e.lastDelivery = time.Now()
 	e.source = postgresSource{source, c, func() { e.report("source", "streaming"); e.notify() }}
 	e.connectSink = func(ctx context.Context) (sinkConnector, error) {
+		switch c.Kind {
+		case "redis":
+			return openRedis(ctx, destination)
+		case "elasticsearch":
+			return openSearch(ctx, destination)
+		}
 		conn, err := openSink(ctx, destination)
 		if err != nil {
 			return nil, err
@@ -221,6 +239,14 @@ func newEngine(source, destination, path string, c config) (*engine, error) {
 		return postgresSink{conn}, nil
 	}
 	return e, nil
+}
+
+func checkConnections(c config, source, destination string) error {
+	if c.Kind == "redis" || c.Kind == "elasticsearch" {
+		_, err := pgx.ParseConfig(source)
+		return err
+	}
+	return checkEndpoints(source, destination)
 }
 
 func checkEndpoints(source, destination string) error {
