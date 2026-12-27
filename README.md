@@ -1,214 +1,182 @@
 # DataRelay
 
-DataRelay synchronizes PostgreSQL tables to PostgreSQL, Redis or Elasticsearch. The Go
-engine takes a consistent snapshot, captures committed changes with logical
-replication and delivers transactions in order. A React dashboard displays
-progress and controls multiple local pipelines.
+**Replicate PostgreSQL changes to PostgreSQL, Redis and Elasticsearch.** DataRelay is a change data capture (CDC) engine written in Go. Each source–destination pair has its own durable SQLite queue. If Redis goes offline, analytics can keep receiving orders while the Redis queue grows.
 
-**Interview demo** · [Walkthrough, architecture and practice questions](INTERVIEW.md)
-· [Rehearsal script](rehearse.ps1)
+Use the React dashboard to inspect schemas, map columns, pause individual connections and join replicated tables from different sources.
 
-The dashboard shows the replication path, capture and delivery checkpoints,
-retained WAL and activity per pipeline. Throughput uses real delivery counts
-in five-second windows. Run `.\rehearse.ps1 -Interactive` in a second terminal
-to walk through an outage and verify recovery against both databases.
+[**Try the interactive demo**](https://datarelay-postgres.vercel.app/#demo) · [Architecture](https://datarelay-postgres.vercel.app/#architecture) · [Documentation](https://datarelay-postgres.vercel.app/#docs) · [Run locally](#run-locally) · [Code guide](#how-replication-works)
 
-## Explore the public website
+[![Two PostgreSQL sources feed DataRelay. Each route has its own SQLite queue for delivery to PostgreSQL, Redis or Elasticsearch.](docs/replication.svg)](https://datarelay-postgres.vercel.app/#architecture)
 
-Choose **Explore live demo** on the home page. Each tab simulates the Go
-API in memory with its own commerce pipeline. No login, database or Go
-process is needed. Reload or choose **Reset demo** to restore sample data,
-presets, pipelines and views.
+## Watch Redis fall behind and catch up
 
-Turn off **Auto data** and wait for zero pending changes. Pause Redis and
-click **Run query** three times on ecommerce. Analytics catches up while
-Redis holds three changes. Resume Redis to drain its queue. SQL, connection
-tests, timings and storage sizes are simulated. Use the local Go stack
-below to test actual persistence and recovery.
+The [browser demo](https://datarelay-postgres.vercel.app/#demo) opens a simulated `commerce` pipeline with two sources and two destinations. Each tab has its own sample data. **Reset demo** restores the starting state.
 
-Preview the Railway build from the project root with Node.js 22.12 or newer.
+1. Turn off **Auto data** and wait for **Pending changes** to reach zero.
+2. Pause **Redis** under **Destinations**. Leave both sources capturing.
+3. Click **Run query** three times on **ecommerce**. Each click changes one product. Wait for **analytics** to catch up.
+4. Filter **Route checkpoints** by **Pending**. The ecommerce → Redis route should be the only one left. Resume **Redis** and switch back to **All routes** to compare checkpoints.
 
-```powershell
-npm.cmd ci --prefix web
-npm.cmd test --prefix web
-npm.cmd run build:website --prefix web
-npm.cmd run preview:website --prefix web
-```
+| What to check | After analytics catches up | After Redis resumes and catches up |
+| --- | --- | --- |
+| ecommerce → analytics | 0 pending | 0 pending |
+| ecommerce → Redis | 3 pending | 0 pending |
+| Redis route checkpoints | Capture ahead of delivery | Capture and delivery match |
 
-### Deploy to Railway
+One write to a table with two destinations creates two deliveries. The dashboard counts pending **row changes per route**, so pausing both destinations would leave six pending changes after the same three clicks.
 
-Create a [Railway Website](https://railway.com/guides/static-hosting)
-from this GitHub repository and select the `main` branch.
+## How replication works
 
-| Setting | Value |
+A **pipeline** groups routes for monitoring and control. Each **route** owns a PostgreSQL publication, a replication slot, a SQLite queue and two checkpoints. Ordering is per route. Different destinations can be at different positions in the same source stream.
+
+| Stage | What the Go engine does | Implementation |
+| --- | --- | --- |
+| Initial copy | Imports the slot’s exported snapshot into a repeatable-read transaction. Changes made during the copy stay available from the same starting position. | [source.go](source.go) |
+| Capture | Decodes PostgreSQL `pgoutput` messages and groups row changes until commit. | [capture.go](capture.go), [decode.go](decode.go) |
+| Queue | Saves each committed batch and its capture position in one SQLite transaction before acknowledging that position to PostgreSQL. | [queue.go](queue.go) |
+| Delivery | A separate goroutine reads the oldest batch, applies mappings and waits for the destination to succeed. SQLite then removes the batch and advances delivery atomically. | [engine.go](engine.go), [mapping.go](mapping.go) |
+| Recovery | Retries transient failures with backoff from 1 to 30 seconds. A lost replication slot requires an explicit rebuild into fresh targets. | [engine.go](engine.go), [recovery.go](recovery.go) |
+
+### What happens if the process crashes?
+
+Delivery attempts are **at least once**. A crash after the destination commits but before SQLite records completion can cause a replay. Each connector handles that case differently.
+
+| Destination | Replay behavior |
 | --- | --- |
-| Root directory | `/web` |
-| Build command | `npm run build:website` |
-| Static output directory | `website-dist` |
+| [PostgreSQL](sink.go) | The row changes and a unique delivery marker commit together. A retry finds the marker and skips the already-applied batch. |
+| [Redis](connectors.go) | Each mapped primary key identifies a hash. Replaying a batch repeats writes to the same keys. Redis groups the commands in a transaction. |
+| [Elasticsearch](connectors.go) | Stable document IDs let retries target the same documents. Writes are individual, so a partially delivered batch can be visible before a retry finishes. |
 
-Publish only the static output. The website needs no start command,
-environment secrets, database service or volume. Hash links such as
-`/#demo`, `/#architecture` and `/#docs` work directly on static hosting.
-Verify that **Explore live demo** starts without credentials and that
-`/#workspace` on the public build returns to the home page.
+### Reading the dashboard
 
-## Run the local Go demo
+A log sequence number (LSN) identifies a position in PostgreSQL’s write-ahead log (WAL). Compare **Capture LSN** and **Delivery LSN** within the same route.
 
-Start Docker Desktop. Use PowerShell 7, Go 1.27.5 or newer (the script also
-recognizes the local `.tools/go` installation) and Node.js 22.12+ with npm.
-From the project root run:
+| Dashboard signal | Interpretation |
+| --- | --- |
+| Capture advances while delivery stays still | The route has saved changes locally. Check for a paused destination or delivery errors in **Activity log**. |
+| Zero pending changes while a source is paused | Delivery has drained the queue. New commits can still be waiting in PostgreSQL. Check **Retained WAL**. |
+| Checkpoints match and the source is streaming | The destination has applied everything captured so far. |
+
+Select a route to inspect latency, retries and delivery throughput. The chart uses five-second delivery counts and shows up to one hour of history.
+
+## Run locally
+
+Use the local stack to exercise real PostgreSQL logical replication, stop a destination and verify recovered rows. The included launcher targets Windows with **PowerShell 7**, **Docker Desktop** with Compose, **Go 1.27.5+** and **Node.js 22.12+** with npm.
 
 ```powershell
+git clone https://github.com/ajinkya-nit/datarelay.git
+Set-Location datarelay
 .\demo.ps1
 ```
 
-Select **Open workspace** or open [the local dashboard](http://127.0.0.1:8080/#workspace). Sign in with the token in
-`state/dashboard.token` or set `DATARELAY_TOKEN` before starting the server.
-The script creates a local
-password in `.env` on first use, starts both databases, builds the dashboard
-and Go executable, and creates the example tables if needed. The source is
-`ecommerce` on port 5433 and the destination is `analytics` on 5434.
-Both ports bind to loopback. Use fresh, empty destination tables.
+The [launcher](demo.ps1) creates a development password in `.env`, starts two PostgreSQL instances, prepares the tables and builds the React dashboard and Go executable. On a fresh run, the default pipeline copies `products`, `orders` and `customers` from `ecommerce` to `analytics`.
 
-The demo script enables **Run query** on source cards with supported tables.
-Each click immediately writes one row to the displayed table and shows the
-result on the card. Use **Edit** (pencil) to preview the SQL, choose a table
-and **Save default** for this source in your browser without running it.
-The server selects the statement from a fixed set for the demo
-databases. These writes use reserved IDs of `-1` and can reach every pipeline
-subscribed to the table. Pause a destination to watch its queue grow, then
-resume it to deliver the changes. The feature requires `DATARELAY_DEMO_WRITES=1`.
+1. Open [the local workspace](http://127.0.0.1:8080/#workspace). In a second PowerShell window at the repository root, run `Get-Content .\state\dashboard.token` to get the sign-in token. If you set `DATARELAY_TOKEN`, use that value instead.
+2. Wait for **Capturing** on the source and **Connected** on the destination.
+3. Click **Run query** on **ecommerce**. Watch **Rows delivered** increase, then verify the product at the destination.
 
-On the first run, use `.\demo.ps1 -Configure` to select tables and options in
-the dashboard before starting. For an existing pipeline this opens the dashboard
-with the workers paused. The configuration is stored next to `state/relay.db`.
-Keep the state directory, database volumes and `.env` together across restarts.
-Stop the Go process with Ctrl+C before starting another instance.
+```powershell
+docker compose exec destination psql -U datarelay -d analytics -c "SELECT id, name, stock FROM products WHERE id = -1"
+```
+
+The default products preset creates the demo row with stock 1 on the first click and increments it on subsequent clicks. **Edit** previews the preset and saves your choice in the browser. **Run query** executes it immediately. The launcher enables these fixed statements with `DATARELAY_DEMO_WRITES=1`. They use reserved keys of `-1` and affect every pipeline subscribed to that table.
+
+### Verify recovery against both databases
+
+With the default PostgreSQL pipeline running, the original `products` mapping and an empty queue, run this in a second terminal on the dedicated demo stack.
+
+```powershell
+.\rehearse.ps1 -Interactive
+```
+
+The [rehearsal](rehearse.ps1) inserts 12 temporary products, stops the destination container and updates four products on the source. It then restarts the destination, compares all 12 rows across both databases and verifies that the cleanup deletes reached the destination. If interrupted while the destination is down, run `docker compose up -d --wait destination`.
+
+[Five-minute walkthrough and design questions](INTERVIEW.md)
 
 ## Configure a pipeline
 
-Open **Connections** and choose **Test connection** on any endpoint. The
-test reads the database catalog or pings the service without writing data.
-PostgreSQL shows table names, types, primary keys and nullability. A source
-needs logical WAL, a primary key and replication privileges to sync. A
-successful test confirms access, while a running pipeline verifies delivery.
+Start with **Connections → Test connection**. PostgreSQL reports columns, types, primary keys and nullability. The source needs logical WAL, replication privileges and a primary key on each selected table. For PostgreSQL delivery, prepare dedicated, empty target tables with compatible columns and keys.
 
-The demo includes two source databases on the same PostgreSQL instance.
-`ecommerce` contains products, orders and customers. `warehouse` contains
-`shipments` with a composite key of `warehouse_id` and `shipment_id`.
-The demo prepares an empty `shipments` target in `analytics` on first setup.
+| Local connection | Alias | Address | Data |
+| --- | --- | --- | --- |
+| Source | `default` | `127.0.0.1:5433` | `ecommerce` · products, orders, customers |
+| Source | `warehouse` | `127.0.0.1:5433` | `warehouse` · shipments keyed by `warehouse_id` and `shipment_id` |
+| Destination | `default` | `127.0.0.1:5434` | `analytics` · PostgreSQL tables and joined views |
+| Optional destination | `redis` | `127.0.0.1:6380` | Redis hashes |
+| Optional destination | `search` | `127.0.0.1:9200` | Elasticsearch documents |
 
-The default pipeline uses `DATARELAY_SOURCE` and `DATARELAY_DESTINATION`.
-To add a connection, set an environment variable such as
-`DATARELAY_SOURCE_SHOP` or `DATARELAY_DESTINATION_REPORTS` to its connection
-string before launch. The browser receives aliases and endpoint names. The
-server resolves credentials. Use lowercase pipeline names with letters, digits
-or underscores, beginning with a letter.
-
-Choose **New pipeline** and select one or more sources and destinations.
-For each source, choose tables and tick the destinations that should receive
-them. The dashboard shows one pipeline with a route for each selected pair.
-Two sources sending to both destinations give four routes. Each has its own
-publication, slot, SQLite queue and checkpoints. DataRelay saves group
-membership under `state/relay.db.groups` and named route state under
-`state/relay.db.pipelines`.
-
-Pause a destination in **Replication path** to queue changes for that
-destination while others continue. Resume it to drain its queues. Capture
-can slow or stop at the queue limit. Pausing a source stops new capture for
-that source while delivery can finish queued work. PostgreSQL retains WAL
-for paused slots subject to its retention limit. Click a route in
-**Route checkpoints** to inspect delivery progress. Connection pauses survive restarts.
-
-The catalog lists readable, permanent PostgreSQL tables
-with primary keys. Use `schema.table` outside the public schema. For PostgreSQL,
-prepare empty destination tables with compatible columns and keys first.
-Use separate targets for different pipelines. The mapping editor can rename
-tables and columns, omit non-key columns, and convert values to text,
-signed 64-bit integers or booleans. Conversion errors stop delivery at the
-failed batch so later transactions cannot overtake it.
-
-## Combine two sources
-
-Use **Joined views** to read `datarelay_views.order_shipments` in analytics.
-The demo script installs this PostgreSQL view. The default pipeline copies
-orders and the warehouse pipeline must copy shipments to the same database.
-The join uses `orders.id = shipments.order_id`. An order without a shipment
-still appears with NULL shipment fields. Multiple shipments give multiple rows.
-
-Select **Create a view** to choose two replicated tables from distinct sources
-on the same PostgreSQL destination. Select one matching column per table and a
-left or inner join. Preview up to 50 rows and save with a unique name. The
-saved view uses the `datarelay_views` schema and prefixes the second table's
-columns with `right_`. The destination user needs permission to create views.
-The dashboard refreshes saved results every five seconds. Each input pipeline
-replicates independently, so there is no shared transaction across sources.
-
-## Optional connectors
-
-For the optional local connectors, run this after the demo has created `.env`.
+To add Redis or Elasticsearch after the launcher creates `.env`, start the desired [Compose services](compose.yaml).
 
 ```powershell
 docker compose up -d redis elasticsearch
 ```
 
-The demo script provides the `redis` and `search` aliases. Select Redis or
-Elasticsearch respectively. Redis stores JSON-encoded fields in hashes.
-Elasticsearch stores documents in one index per pipeline and table. Both
-derive stable IDs from the mapped key. Redis groups commands in a transaction.
-Elasticsearch writes documents individually, so a retry can replay a partially
-delivered batch. Allow time for Elasticsearch to start.
+1. Select **New pipeline**. Enter a unique name of up to 32 characters beginning with a lowercase letter. Use lowercase letters, digits and underscores.
+2. Pick the sources and destinations. Under **Tables and routes**, choose tables and destinations for each source. Two sources sending to both destinations create four independent routes.
+3. Expand **Table and column mappings** to rename tables or fields, omit non-key columns or convert values to text, signed 64-bit integers or booleans. Use `schema.table` outside the public schema.
+4. Select **Create and start**. Use the pause button on a destination to suspend its deliveries. Pausing a source suspends capture while previously queued work can still drain.
 
-The API requires a bearer token. Use `GET /api/endpoints` to list sanitized
-connection details and `POST /api/endpoints/{side}/{name}/test` with a JSON
-body of `{}` to test a source or destination. Use `GET /api/pipelines` to list pipelines,
-`GET /api/tables?source=default` to discover tables, and
-`GET /api/pipelines/{name}` for progress. Send JSON POST requests to
-`/api/pipelines/{name}/create`, `/start`, `/pause` or `/recover` under the
-same pipeline path. The dashboard uses `GET /api/groups` and
-`GET /api/groups/{name}` for grouped status. To group existing routes,
-POST `{"members":["default","cache"]}` to `/api/groups/commerce/create`.
-To pause Redis delivery, POST `{"side":"destination","alias":"redis","run":false}`
-to `/api/groups/commerce/connection`. Set `run` to true to resume.
-The default pipeline also supports the original
-`/api/pipeline` routes. Pauses persist across restarts.
+### Join orders and shipments
 
-## Follow an event
+The default pipeline already delivers orders. Create a second pipeline from **warehouse** to **analytics**, select **shipments** and keep its original table name. After the initial copy, run the **orders** preset on ecommerce and the **shipments** preset on warehouse. Both reference order `-1`.
 
-From another terminal, insert a product and check the destination after the
-pending count returns to zero. The upsert also works on the seeded demo.
+Open **Joined views → order_shipments**. The [demo view](demo-views.sql) matches `orders.id` to `shipments.order_id`. Each route commits independently, so an order can first appear with NULL shipment fields. Multiple shipments produce multiple rows.
 
-```powershell
-docker compose exec source psql -U datarelay -d ecommerce -c "INSERT INTO products VALUES (101,'Laptop',50) ON CONFLICT (id) DO UPDATE SET stock=50"
-docker compose exec destination psql -U datarelay -d analytics -c "SELECT * FROM products"
-```
+Use **Create a view** for a custom left or inner join. Select tables from different sources at the same PostgreSQL destination, preview up to 50 rows and save a unique name. Saved views live in `datarelay_views` and refresh on the dashboard every five seconds. The destination user needs permission to create views.
 
-To reproduce the recovery test, stop the destination, update the product and
-watch the capture position move ahead of delivery. Restart the destination
-and check that stock is 49. Retry intervals grow from one to thirty seconds.
+<details>
+<summary><strong>Local settings, state and restart behavior</strong></summary>
 
-```powershell
-docker compose stop destination
-docker compose exec source psql -U datarelay -d ecommerce -c "UPDATE products SET stock=49 WHERE id=101"
-docker compose up -d --wait destination
-docker compose exec destination psql -U datarelay -d analytics -c "SELECT * FROM products"
-```
+- Stop the Go process with Ctrl+C before starting another instance. Run `.\demo.ps1 -Configure` to choose tables before the first start or open an existing configuration with workers stopped. The launcher also recognizes Go in `.tools/go`.
+- The default connections use `DATARELAY_SOURCE` and `DATARELAY_DESTINATION`. For extra aliases, set variables such as `DATARELAY_SOURCE_SHOP` or `DATARELAY_DESTINATION_REPORTS` to connection strings before launch. The server resolves credentials.
+- Keep `.env`, the database volumes and `state/` together across restarts. The default queue lives in `state/relay.db`. Named routes use `state/relay.db.pipelines` and group definitions use `state/relay.db.groups`. Connection pauses persist.
+- The [CLI](main.go) also supports `--check-source` with PostgreSQL environment variables, `--run` for replication and `--serve` for the dashboard and API. Running the executable without flags prints an example change event.
 
-## How the Go code works
+</details>
 
-1. [main.go](main.go) selects the CLI mode. Running with no flags prints the original JSON example. The `--check-source` flag checks the database identity using standard PostgreSQL environment variables.
-2. [source.go](source.go) creates a publication and a logical slot. A repeatable-read transaction imports the slot's exported snapshot. The snapshot and the change stream share the same starting log position.
-3. [capture.go](capture.go) reads pgoutput messages. [decode.go](decode.go) uses relation metadata to map tuple fields to names and groups events until COMMIT. The transaction end position and event index form a stable event ID.
-4. [queue.go](queue.go) stores the batch and capture checkpoint atomically in SQLite. Only then can the stream acknowledge that WAL position. A crash before this commit leaves the source free to resend the transaction.
-5. [engine.go](engine.go) runs capture and delivery in separate goroutines. A buffered channel wakes the delivery worker. SQLite holds the actual work, so multiple wakeups can safely merge. Delivery stays sequential to preserve ordering.
-6. [sink.go](sink.go) commits changes and a unique pipeline/position marker together. A repeat delivery sees the existing marker and skips the writes. Only after this commit does SQLite remove the batch and advance delivery.
-7. [manager.go](manager.go) authenticates requests and manages named workers. [monitor.go](monitor.go) checks retained WAL every ten seconds. The dashboard polls every 1.5 seconds and shows the latest 50 activity records from SQLite. Each delivery checkpoint also records its row count in a five-second bucket. The chart displays up to one hour of those samples.
-8. [recovery.go](recovery.go) verifies a missing or lost slot before rebuilding. The new pipeline snapshots into a separate PostgreSQL schema or a new Redis or Elasticsearch namespace. The original remains paused. Verify the new copy before switching readers.
+<details>
+<summary><strong>Local HTTP API</strong></summary>
+
+The local API listens on `http://127.0.0.1:8080`. Send `Authorization: Bearer <token>` with each request and `Content-Type: application/json` with POST requests.
+
+| Request | Purpose |
+| --- | --- |
+| `GET /api/endpoints` | List connection aliases and sanitized addresses. |
+| `POST /api/endpoints/{side}/{name}/test` | Send `{}` to check access and inspect the schema. |
+| `GET /api/tables?source=default` | Discover tables for a source. |
+| `GET /api/groups` · `GET /api/groups/{name}` | List dashboard pipelines and inspect their routes. |
+| `POST /api/groups/{name}/create` | Define routes or group existing workers with `{"members":["default","cache"]}`. |
+| `POST /api/groups/{name}/connection` | Pause Redis with `{"side":"destination","alias":"redis","run":false}`. Use `true` to resume. |
+| `GET /api/pipelines` · `GET /api/pipelines/{name}` | Inspect individual workers. |
+| `POST /api/pipelines/{name}/{action}` | Select `create`, `start`, `pause` or `recover`. |
+
+See [manager.go](manager.go) for route registration, including the original `/api/pipeline` endpoints, and [groups.go](groups.go) for grouped operations.
+
+</details>
 
 ## Tests and measurements
 
-Run `go test ./...` and `go vet ./...` using the local Go executable if needed.
-To run the integration test with the demo source available, use PowerShell:
+Run these checks from the repository root. The Go suite skips external services unless you enable them. The browser simulation tests run under Node.js.
+
+```powershell
+go test ./...
+go vet ./...
+npm.cmd ci --prefix web
+npm.cmd test --prefix web
+```
+
+| Behavior | Tests |
+| --- | --- |
+| Commit boundaries and queue restart | [Decoder](decode_test.go) · [SQLite queue](queue_test.go) |
+| Independent pauses and saved groups | [Workers and groups](groups_test.go) |
+| Replay, rollback and slot recovery | [PostgreSQL](integration_test.go) · [Recovery](recovery_test.go) |
+| Schema mappings, joins and connector writes | [Mappings](catalog_test.go) · [Views](joins_test.go) · [Connectors](connectors_test.go) |
+| Simulated backlog, replay order and reset | [Browser simulation](web/tests/simulation.test.mjs) |
+
+<details>
+<summary><strong>Integration tests with the local demo services</strong></summary>
+
+The PostgreSQL tests create temporary databases and replication slots. Start the demo stack first. Use a separate PowerShell session for the test environment.
 
 ```powershell
 $env:PGPASSWORD = (Get-Content .env -Raw).Trim().Split('=', 2)[1]
@@ -217,28 +185,68 @@ $env:PGPORT = '5433'
 $env:PGUSER = 'datarelay'
 $env:PGDATABASE = 'ecommerce'
 $env:DATARELAY_INTEGRATION = '1'
-$env:DATARELAY_TEST_redis = "redis://:$($env:PGPASSWORD)@127.0.0.1:6380/0"
-$env:DATARELAY_TEST_elasticsearch = "http://elastic:$($env:PGPASSWORD)@127.0.0.1:9200"
-.\.tools\go\bin\go.exe test -v -count=1 -bench BenchmarkQueue -benchtime=1s ./...
+go test -v -count=1 ./...
 ```
 
-Set the optional connector variables only for services that are running. The
-integration suite creates temporary databases and slots. It tests snapshots,
-filter transitions, composite keys, duplicate delivery, rollback, a simulated
-outage with queue restart, full row comparison and lost-slot recovery. On
-Windows amd64 with an Intel i5-10300H, two one-second queue runs measured
-33,081 and 43,193 rows/s. Each iteration saved, read and completed a 100-row
-batch. These figures cover SQLite and JSON only. One local live update took
-27 ms from source commit to delivery checkpoint. A separate end-to-end run
-delivered 1,000 rows in ten commits in 693 ms, about 1,443 rows/s. A later
-run of the same test during the full integration suite took 3.47 seconds,
-about 288 rows/s. The measurements are individual local runs. Use repeated
-runs under controlled load to estimate sustained capacity.
+To include optional connectors, set the corresponding variables for running services and rerun the tests.
 
-## Current limits
+```powershell
+$env:DATARELAY_TEST_redis = "redis://:$($env:PGPASSWORD)@127.0.0.1:6380/0"
+$env:DATARELAY_TEST_elasticsearch = "http://elastic:$($env:PGPASSWORD)@127.0.0.1:9200"
+go test -v -count=1 -run TestConnectors ./...
+```
 
-- Schema changes, TRUNCATE, partitioned tables and generated columns are outside this version. The destination must be dedicated to the pipeline.
-- The positive-stock option sets `REPLICA IDENTITY FULL` on source products so PostgreSQL can evaluate old and new stock. Email omission applies at delivery. Pending data in SQLite still contains the source email.
-- Snapshots use 500-row chunks staged in one SQLite transaction. A failed initial copy can retry using its recorded bootstrap state. Live transactions are buffered in memory. Capture waits when pending payloads reach 64 MiB, so a large transaction or snapshot can exceed that threshold. PostgreSQL retains delivery markers.
-- A stopped or paused pipeline can retain WAL. The local source has a 1 GiB slot retention setting. A lost slot requires an explicit rebuild into fresh targets. Existing consumers must switch to those targets manually.
-- This is a local development demo. The API binds to loopback and uses a single bearer token. The demo services use a shared development password.
+</details>
+
+<details>
+<summary><strong>Reproduce the benchmarks and interpret earlier runs</strong></summary>
+
+```powershell
+go test -run '^$' -bench BenchmarkQueue -benchtime=1s -count=3 ./...
+```
+
+The queue benchmark saves, reads and completes a 100-row batch per iteration. For end-to-end timing, run `go test -v -run TestPipelineThroughput -count=1 ./...` with the PostgreSQL integration environment above.
+
+| Scope | Previously recorded local results |
+| --- | --- |
+| SQLite queue and JSON only, Windows amd64, Intel i5-10300H | 33,081 and 43,193 rows/s across two one-second runs |
+| PostgreSQL to PostgreSQL, 1,000 rows in 10 commits | 693 ms and 3.47 s across two runs, approximately 1,443 and 288 rows/s |
+
+These are individual observations. The end-to-end runs include source commits, capture, queueing and destination writes. Sustained throughput depends on the workload and hardware.
+
+</details>
+
+## Operational limits
+
+- **Schema support.** Use permanent tables with primary keys. Schema changes, `TRUNCATE`, partitions and generated columns are unsupported. Give each PostgreSQL route its own target tables.
+- **Backpressure.** Capture waits once pending payloads reach 64 MiB. A single large transaction or snapshot can exceed this threshold. Live transactions are buffered in memory. The initial copy stages 500-row chunks in one SQLite transaction.
+- **WAL retention.** The demo sets a 1 GiB slot retention limit. A long pause can cause slot loss. [Recovery](recovery.go) takes a fresh snapshot into a new schema or namespace and leaves the old pipeline paused. Verify the new copy before switching readers.
+- **Transformations.** The positive-stock filter sets `REPLICA IDENTITY FULL` on source products. Omitting a field affects delivery, so the SQLite queue can still contain the original value. A conversion error blocks the affected route at that batch.
+- **Access and storage.** The development API binds to loopback and uses a single bearer token. Demo services share a local password. PostgreSQL retains delivery markers.
+
+## Public website
+
+The [hosted demo](https://datarelay-postgres.vercel.app/) runs the React dashboard against an [in-memory simulation](web/src/simulation.ts). Queries, connection tests, timing and storage are simulated. Use the [local stack](#run-locally) to connect to real databases.
+
+<details>
+<summary><strong>Preview or deploy the static site</strong></summary>
+
+```powershell
+npm.cmd ci --prefix web
+npm.cmd run build:website --prefix web
+npm.cmd run preview:website --prefix web
+```
+
+Open the URL printed by Vite. The public build supports `/#demo`, `/#architecture` and `/#docs`. Visiting `/#workspace` returns to the home page.
+
+For a static host such as Vercel or [Railway Websites](https://railway.com/guides/static-hosting), select the repository's `main` branch and use these settings.
+
+| Setting | Value |
+| --- | --- |
+| Project root | `web` |
+| Build command | `npm run build:website` |
+| Output directory relative to the project root | `website-dist` |
+
+Publish only the static output. The public demo runs without a database, dashboard token or runtime service.
+
+</details>
