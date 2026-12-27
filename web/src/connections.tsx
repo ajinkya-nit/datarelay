@@ -96,7 +96,7 @@ function ConnectionCard({ item, request, create }: { item: Endpoint; request: Re
     {result && <div className="connection-result">
       <div className="connection-head" role="status">
         <span className="synced"><Icon name="check"/>Connected · {result.elapsed_ms} ms</span>
-        {result.tables && <span className="muted">{result.tables.length} tables{source && ' · WAL ' + result.wal_level}</span>}
+        {result.tables && <span className="muted">{result.tables.length} {result.tables.length===1?'table':'tables'}{source && ' · WAL ' + result.wal_level}</span>}
         {source && result.wal_level === 'logical' && result.tables?.some(t => t.columns.some(c => c.key)) &&
           <Action variant="quiet" icon="add" onClick={() => create(item.name)}>Use as source</Action>}
       </div>
