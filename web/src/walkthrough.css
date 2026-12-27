@@ -1,0 +1,124 @@
+.flow-tools, .walkthrough-header, .walkthrough-actions, .walkthrough-positions,
+.walkthrough-positions span, .sample, .walkthrough-path {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.flow-tools { flex-wrap: wrap; }
+.walkthrough-launch {
+  background: #f2efff;
+  color: #5140cc;
+  border-color: #ded7ff;
+  min-height: 34px;
+}
+.walkthrough-launch:hover { background: #e5dfff; }
+.walkthrough {
+  margin: auto;
+  width: min(830px, calc(100% - 28px));
+  max-height: 92dvh;
+  border-radius: 18px;
+  color: #19233a;
+  box-shadow: 0 20px 80px #11162d3d;
+  overflow-y: auto;
+}
+.walkthrough::backdrop { background: #141b38a3; }
+.walkthrough-header {
+  justify-content: space-between;
+  padding: 22px 26px;
+  border-bottom: 1px solid var(--line);
+}
+.walkthrough-header h2 { font-size: 21px; }
+.walkthrough-header p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.walkthrough-body { padding: 24px 26px; }
+.walkthrough-path { gap: 8px; }
+.walkthrough-path > .glyph { color: #8191ad; }
+.sample {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  gap: 9px;
+  background: #f1f6ff;
+  --tone: #366dd2;
+}
+.sample.queue { background: #f4f1ff; --tone: #654adc; }
+.sample.destination { background: #eefaf6; --tone: #108367; }
+.sample.active { border-color: var(--tone); box-shadow: 0 0 0 2px #5140cc0a; }
+.sample.offline { background: #fff4e0; border-color: #eecc8c; --tone: #995507; }
+.sample.offline .stage-icon { filter: grayscale(1); opacity: .6; }
+.sample .stage-icon { width: 44px; height: 44px; }
+.sample small { display: block; font-size: 11px; color: var(--tone); }
+.sample strong { font-size: 17px; display: block; margin-top: 3px; }
+.walkthrough-positions {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.walkthrough-positions span { gap: 6px; }
+.walkthrough-positions code { color: #263659; }
+.walkthrough-story { padding: 22px 0; min-height: 138px; }
+.walkthrough-story h3 { font-weight: 650; font-size: 18px; letter-spacing: -.03em; }
+.walkthrough-story p { color: #475570; line-height: 1.65; margin-top: 7px; }
+.walkthrough-actions { flex-wrap: wrap; justify-content: flex-end; }
+.walkthrough-actions > :first-child { margin-right: auto; }
+button.metric {
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  position: relative;
+  padding-right: 28px;
+}
+button.metric:hover, button.metric[aria-expanded=true] { border-color: #9589ea; background: #fbfaff; }
+button.metric > .glyph { position: absolute; top: 10px; right: 9px; width: 14px; height: 14px; color: #7986a0; }
+#metric-detail .explanation { margin: 0; }
+.bars input.chart-inspector {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: crosshair;
+}
+.bars:focus-within { outline: 2px solid #988eff; outline-offset: 3px; }
+.bar.selected { background: #e9e5ff; }
+.bar.selected i { background: #4934ba; }
+.chart-reading {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  background: #19233a;
+  color: white;
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 12px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.bars { overflow: clip; }
+.login .walkthrough-header p,.login .walkthrough-story p { line-height: 1.5; }
+@media(max-width: 740px) {
+  .walkthrough-header, .walkthrough-body { padding: 16px; }
+  .walkthrough-path { flex-direction: column; align-items: stretch; }
+  .walkthrough-path > .glyph { display: none; }
+  .sample { padding: 8px 12px; }
+  .sample .stage-icon { width: 36px; height: 36px; }
+  .sample > div { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .sample strong { font-size: 15px; }
+  .walkthrough-story { min-height: 0; padding: 16px 0; }
+  .walkthrough-positions { padding: 12px 0; }
+  .walkthrough-actions { gap: 8px; }
+  .walkthrough-actions button { padding: 0 10px; }
+  .flow-tools .muted { display: none; }
+}
+@media(max-width: 460px) {
+  .sample > div { display: block; }
+  .walkthrough-actions > :first-child { margin-right: 0; }
+  .walkthrough-actions .primary { width: 100%; }
+  .walkthrough-actions { justify-content: space-between; }
+  .walkthrough-header h2 { font-size: 17px; }
+  button.metric { padding-right: 12px; }
+}

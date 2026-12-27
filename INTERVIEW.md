@@ -10,6 +10,12 @@ keep writing to the source, then prove that the destination catches up.
 
 ## Five-minute demo
 
+For a quick explanation, select **Try a demo** on the sign-in page or in
+**Overview**. Commit the sample sale, save it to SQLite and choose **Simulate
+outage**. Compare the two checkpoints, then choose **Reconnect and retry**.
+This browser simulation uses sample values. The terminal rehearsal below
+exercises the actual databases and verifies the copied rows.
+
 Start Docker Desktop, then run `.\demo.ps1` in PowerShell 7. If DataRelay is
 already running, reuse it. Open [the dashboard](http://127.0.0.1:8080/) and
 sign in before sharing the screen. The local token is in `state/dashboard.token`.

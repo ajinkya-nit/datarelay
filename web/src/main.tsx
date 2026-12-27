@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Icon } from './icons'
 import { Action } from './button'
+import { Walkthrough } from './walkthrough'
 import '@fontsource-variable/inter/wght.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
@@ -30,6 +31,7 @@ function Login({signIn,error}:{signIn:(key:string)=>void;error:string}) {
       <p className="muted">Use the token from <code>state/dashboard.token</code> or your configured <code>DATARELAY_TOKEN</code>.</p>
       {error && <p role="alert" className="warning">{error}</p>}
       <Action variant="primary" type="submit">Sign in <Icon name="forward"/></Action>
+      <Walkthrough/>
     </form>
   </main>
 }
