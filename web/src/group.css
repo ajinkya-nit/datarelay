@@ -39,7 +39,7 @@
   letter-spacing:.09em;
 }
 .flow-column {display:grid;grid-auto-rows:1fr;min-width:0}
-.node-row {position:relative;display:flex;align-items:center;padding:8px 0;min-width:0}
+.node-row {position:relative;display:flex;align-items:center;padding:8px 0;min-width:0;container-type:inline-size}
 .wire {
   width:25.5%;
   position:absolute;
@@ -79,7 +79,14 @@
   box-shadow:0 4px 10px #132b5008,0 2px 3px #15223d09;
   min-width:0;
 }
-.connection-node {width:100%;padding:14px 16px}
+.connection-node {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  width:100%;
+  padding:13px 15px 10px;
+  gap:10px;
+}
+.connection-node .stage-icon {width:36px;height:36px}
 .connection-node:after,.group-queue:after,.group-queue:before {
   content:'';
   position:absolute;
@@ -96,28 +103,41 @@
 .destination .connection-node:after,.group-queue:after {border-color:#f98451}
 .connection-node.stopped {background:#fff9ef;border-color:#f1d3a6}
 .connection-node.stopped .stage-icon {filter:grayscale(.8)}
-.node-copy {flex:1;min-width:0;overflow-wrap:anywhere;display:grid;gap:3px}
+.node-copy {min-width:0;overflow-wrap:anywhere;display:grid;gap:3px}
 .node-copy strong,.group-queue strong {font-size:16px}
 .node-copy small {font-size:11.5px;font-weight:450}
-.node-status {font-size:11.5px;gap:6px;margin-top:2px}
+.node-status {font-size:12px;gap:6px}
 .node-status .dot,.delivery .dot {width:6px;height:6px}
-.connection-node .action {width:31px;min-height:31px;flex:none;padding:0;color:#5e697a}
-.connection-node .action.resume {color:#076c4c}
-.connection-node .glyph {width:13px;height:13px}
-.node-actions {display:grid;justify-items:end;gap:7px;flex:none}
-.node-actions .query-launch {
-  width:auto;
-  min-height:28px;
-  padding:0 8px;
-  font-size:11px;
+.node-toggle {width:32px;min-height:32px;padding:0;color:#5e697a}
+.node-toggle .glyph {width:13px;height:13px}
+.node-actions {
+  grid-column:1/-1;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:6px;
+  min-height:39px;
+  padding-top:8px;
+  border-top:1px solid #edf0f5;
+  font-size:12px;
+}
+.query-launch {
+  min-height:30px;
+  padding:0 9px;
+  font-size:12px;
   gap:5px;
   color:var(--rust);
   background:var(--tint);
   border-color:#ffd2bb;
 }
-.node-actions .query-launch:hover {background:#ffe4d4}
-.query-dialog {width:min(550px,calc(100% - 28px));text-align:left}
-.query-dialog .walkthrough-body {display:grid;gap:14px;font-size:13px}
+.query-launch .glyph {width:15px;height:15px}
+.query-launch:enabled:hover {background:#ffe4d4}
+.walkthrough.query-dialog {width:min(570px,calc(100% - 28px));text-align:left}
+.query-dialog .walkthrough-header h2 {overflow-wrap:anywhere;min-width:0}
+.query-dialog .walkthrough-body {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;font-size:13px}
+.query-dialog label {font-weight:600}
+.query-dialog p {line-height:1.55;overflow-wrap:anywhere}
 .query-dialog pre {
   padding:16px;
   border-radius:9px;
@@ -128,8 +148,9 @@
 }
 .query-dialog code {line-height:1.7}
 .query-result,.query-actions {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.query-result {padding:12px;background:#f6f8fa;border-radius:8px}
-.query-actions {justify-content:flex-end}
+.query-result {justify-content:space-between;padding:12px;background:#f6f8fa;border-radius:8px}
+.query-actions {justify-content:flex-end;border-top:1px solid var(--line);padding-top:16px}
+.query-actions .action {min-height:40px}
 .group-queue {flex-direction:column;padding:19px 8px;gap:5px;border-color:#f5a984;white-space:normal}
 .group-queue:hover,.group-queue[aria-expanded=true] {background:#fff8f4;border-color:var(--accent)}
 .group-queue .stage-icon {width:48px;height:48px;margin-bottom:4px}
@@ -161,10 +182,8 @@
 .draft-table {padding:12px 0;border-bottom:1px solid var(--line)}
 .draft-table summary {color:var(--rust);cursor:pointer;font-size:12px;margin:8px 0}
 @media(max-width:1220px) {
-  .node-actions .query-launch {font-size:0;gap:0;width:31px}
-  .query-dialog .walkthrough-body {padding:16px}
   .group-flow {padding-inline:22px}
-  .connection-node {padding:12px 10px;gap:8px}
+  .connection-node {padding:12px 10px 10px;gap:8px}
   .connection-node .stage-icon {width:32px;height:32px}
   .stat {padding:15px 13px}
   .stat small {font-size:12px}
@@ -181,7 +200,7 @@
   .group-flow h3 {font-size:10px;letter-spacing:.03em}
   .connection-node {padding:11px 9px;gap:6px}
   .connection-node .stage-icon {width:24px;height:24px}
-  .connection-node .action {width:26px;min-height:28px}
+  .node-toggle {width:28px;min-height:28px}
   .node-copy strong,.group-queue strong {font-size:13px}
   .node-copy small {display:none}
   .node-status,.group-queue small {font-size:10.5px}
@@ -210,7 +229,6 @@
   .delivery {font-size:11px}
 }
 @media(max-width:579px) {
-  .node-actions .query-launch {width:auto;gap:5px;font-size:11px}
   .group-flow {grid-template-columns:1fr;gap:10px;padding:18px}
   .group-flow h3:nth-child(2) {grid-row:3}
   .group-flow h3:nth-child(3) {grid-row:5}
@@ -221,14 +239,17 @@
   .group-queue {flex-direction:row;gap:10px;padding:14px}
   .group-queue .stage-icon {height:32px;width:32px;margin:0}
   .connection-node {padding:12px 14px;gap:12px}
-  .connection-node .action {min-height:36px;width:36px}
+  .node-toggle {min-height:36px;width:36px}
+  .query-launch {min-height:36px}
+  .query-dialog pre {padding:12px}
+  .query-actions {gap:8px}
+  .query-actions .action {flex:1;padding:0 10px}
   .flow .card-title,.route-list .card-title {padding:12px 15px;gap:4px}
   .route-select {flex-wrap:wrap}
   .draft-footer span {width:100%}
   .source-draft {padding:14px}
 }
 @media(max-width:500px) {
-  .node-actions .query-launch {font-size:0;gap:0;width:36px}
   .flow-tools {width:100%;justify-content:space-between}
   .stat {position:relative;padding:12px}
   .stat .tile {position:absolute;bottom:11px;right:10px;width:25px;height:25px}
@@ -236,4 +257,15 @@
   .stat strong {padding-right:24px;font-size:21px}
   .stat strong span {font-size:13px}
   .pipeline-heading button {font-size:12px}
+}
+@container (max-width:225px) {
+  .connection-node .stage-icon {width:24px;height:24px}
+  .connection-node .node-copy strong {font-size:13px}
+  .node-actions,.node-status,.node-actions .muted {font-size:11px;gap:4px}
+  .query-launch {font-size:11px;gap:3px;padding-inline:6px}
+  .query-launch .glyph {width:13px}
+}
+@container (max-width:190px) {
+  .query-launch .glyph {display:none}
+  .node-actions,.node-status,.node-actions .muted {font-size:10.5px}
 }

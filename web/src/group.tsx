@@ -81,14 +81,15 @@ function Connections({side,routes,change,busy,runDemo}: {
           <div className="node-copy">
             <strong>{title}</strong>
             <small>{kind==='redis'?'Key-value store':kind==='elasticsearch'?'Search index':connector[kind]}{name!==title.toLowerCase() && ' · '+name}</small>
-            <span className={'node-status '+(failed||!running?'warning':connected?'synced':'muted')}>
-              <i className="dot"/>{subtitle}{!sources && backlog>0 && ' · '+backlog+' pending'}
-            </span>
           </div>
+          <Action className="node-toggle" variant={running?'pause':'resume'} icon={running?'pause':'play'}
+            disabled={busy || related.some(r=>!r.running)} aria-label={action+' '+side+' '+title}
+            title={action+' '+side+' '+title} onClick={()=>change({side,alias:name,run:!running})}/>
           <div className="node-actions">
-            <Action variant={running?'pause':'resume'} icon={running?'pause':'play'} disabled={busy || related.some(r=>!r.running)}
-              aria-label={action+' '+side+' '+title} title={action+' '+side+' '+title}
-              onClick={()=>change({side,alias:name,run:!running})}/>
+            <span className={'node-status '+(failed||!running?'warning':connected?'synced':'muted')}>
+              <i className="dot"/>{subtitle}
+            </span>
+            {!sources && <span className={backlog?'warning':'muted'}>{backlog.toLocaleString()} pending</span>}
             {runDemo && related.some(r=>r.demo_queries) &&
               <DemoQuery source={title} routes={related} disabled={busy||!running||!connected} run={runDemo}/>}
           </div>

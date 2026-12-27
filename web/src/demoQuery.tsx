@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Action } from './button'
 import type { Route } from './group'
 
@@ -38,8 +39,12 @@ export function DemoQuery({source,routes,disabled,run}: {
   return <>
     <Action className="query-launch" icon="query" disabled={disabled||busy}
       aria-label={'Run query on '+source} title={disabled?'Wait for source capture to resume':'Run query on '+source}
-      onClick={()=>dialog.current?.showModal()}>Run query</Action>
-    <dialog ref={dialog} className="walkthrough query-dialog" aria-label={'Run query on '+source}>
+      onClick={()=>{
+        setResult('')
+        setError('')
+        dialog.current?.showModal()
+      }}>Run query</Action>
+    {createPortal(<dialog ref={dialog} className="walkthrough query-dialog" aria-label={'Run query on '+source}>
       <div className="walkthrough-header">
         <h2>Run query on {source}</h2>
         <Action variant="icon" icon="close" aria-label="Close query" onClick={()=>dialog.current?.close()}/>
@@ -55,12 +60,12 @@ export function DemoQuery({source,routes,disabled,run}: {
           </select>
         </label>
         <pre><code>{route.demo_queries?.[table]}</code></pre>
-        <p>This commits one demo row to PostgreSQL. Every pipeline tracking this table can receive the change.</p>
-        <p className="muted">{paused} of {targets.length} matching routes in this pipeline have delivery paused.</p>
+        <p>This writes one demo row to PostgreSQL. All pipelines tracking this table can receive the change.</p>
         <div className="query-result" role="status">
-          {result && <strong className="synced">Committed · {results[table]} {result}</strong>}
-          <span>{queued} pending across these routes</span>
+          <span>{paused} of {targets.length} routes paused</span>
+          <strong>{queued.toLocaleString()} pending</strong>
         </div>
+        {result && <p className="synced" role="status">Committed · {results[table]} {result}</p>}
         {error && <p className="warning" role="alert">{error}</p>}
         <div className="query-actions">
           <Action onClick={()=>dialog.current?.close()}>Close</Action>
@@ -69,6 +74,6 @@ export function DemoQuery({source,routes,disabled,run}: {
           </Action>
         </div>
       </div>
-    </dialog>
+    </dialog>, document.body)}
   </>
 }
