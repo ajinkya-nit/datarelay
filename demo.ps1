@@ -9,6 +9,7 @@ if (!(Test-Path .env)) {
 }
 $env:PGPASSWORD = (Get-Content .env -Raw).Trim().Split('=', 2)[1]
 $env:DATARELAY_SOURCE = 'host=127.0.0.1 port=5433 user=datarelay dbname=ecommerce sslmode=disable'
+$env:DATARELAY_DEMO_WRITES = '1'
 $env:DATARELAY_SOURCE_WAREHOUSE = 'host=127.0.0.1 port=5433 user=datarelay dbname=warehouse sslmode=disable'
 $env:DATARELAY_DESTINATION = 'host=127.0.0.1 port=5434 user=datarelay dbname=analytics sslmode=disable'
 

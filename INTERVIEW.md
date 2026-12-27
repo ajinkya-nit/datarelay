@@ -21,28 +21,20 @@ On a fresh demo, start Redis with `docker compose up -d redis` and use
 a separate empty target with the same schema because the default pipeline
 already writes to analytics.products. Wait for the initial copy to finish.
 
-Click **Pause** on Redis in **Replication path**. Run these commands in
-PowerShell to change one product and one shipment.
-
-```powershell
-docker compose exec source psql -U datarelay -d ecommerce -c "INSERT INTO products VALUES (101,'Laptop',50) ON CONFLICT (id) DO UPDATE SET stock=products.stock+1"
-docker compose exec source psql -U datarelay -d warehouse -c "INSERT INTO shipments (warehouse_id,shipment_id,carrier,shipped_at,order_id) VALUES (3,1001,'Demo Carrier',now(),1) ON CONFLICT (warehouse_id,shipment_id) DO UPDATE SET shipped_at=now(),order_id=1"
-docker compose exec destination psql -U datarelay -d analytics -c "SELECT * FROM shipments WHERE warehouse_id=3 AND shipment_id=1001"
-```
+Click **Pause** on Redis in **Replication path**. Leave both sources capturing.
+Open **Run query** on ecommerce, select **products** and review the SQL.
+Click **Run query** in the dialog to commit a stock change. The dialog shows
+the new stock and the live pending count for routes tracking products.
+Close it and repeat on warehouse with **shipments**.
 
 Check **Route checkpoints**. With no other writes, each Redis route has
 one pending change while both analytics routes catch up. Click **Resume**
 on Redis and watch the pending count return to zero. Pausing a source
 instead stops capture for that source while queued changes can still drain.
 
-Open **Joined views** and select `order_shipments`. The first pipeline copies
-`ecommerce.orders` and the second copies `warehouse.shipments`. The view
-matches `orders.id` to `shipments.order_id` in analytics. If order 1 is missing
-on a fresh demo, create it in the source first.
-
-```powershell
-docker compose exec source psql -U datarelay -d ecommerce -c "INSERT INTO orders VALUES (1,101,1) ON CONFLICT DO NOTHING"
-```
+If ecommerce also tracks **orders**, run that query once. Open **Joined views**
+and select `order_shipments`. The view matches `orders.id` to
+`shipments.order_id` in analytics. The demo order and shipment share ID `-1`.
 
 The view reads the latest committed data at the destination. It can show an
 order without a shipment while the shipment pipeline is catching up.

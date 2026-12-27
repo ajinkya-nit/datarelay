@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 // A shared 24-unit grid keeps the controls legible at small sizes.
 const glyphs = {
+  query: <path d="m4 6 6 6-6 6m9 0h7"/>,
   branch: <><circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="12" cy="19" r="2.5"/><path d="M6 8v1q0 3 3 3h6q3 0 3-3V8m-6 4v4"/></>,
   queue: <path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>,
   expand: <path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/>,

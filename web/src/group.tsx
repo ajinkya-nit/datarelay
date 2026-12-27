@@ -3,9 +3,10 @@ import { Action } from './button'
 import { Icon, StageIcon } from './icons'
 import { connector, type Endpoint } from './connections'
 import { ActivityLog, Configuration, Metrics, state, type Status } from './overview'
+import { DemoQuery, type RunDemo } from './demoQuery'
 import './group.css'
 
-export type Route = Status & {route:string; capture_running:boolean; delivery_running:boolean}
+export type Route = Status & {route:string; capture_running:boolean; delivery_running:boolean; demo_queries?:Record<string,string>}
 type Side = 'source' | 'destination'
 export type Command = {side:Side; alias:string; run:boolean}
 
@@ -47,8 +48,8 @@ function Summary({routes}:{routes:Route[]}) {
   </section>
 }
 
-function Connections({side,routes,change,busy}: {
-  side:Side; routes:Route[]; change:(cmd:Command)=>void; busy:boolean
+function Connections({side,routes,change,busy,runDemo}: {
+  side:Side; routes:Route[]; change:(cmd:Command)=>void; busy:boolean; runDemo?:RunDemo
 }) {
   const sources = side === 'source'
   const names = [...new Set(routes.map(r => alias(r,side)))]
@@ -84,16 +85,20 @@ function Connections({side,routes,change,busy}: {
               <i className="dot"/>{subtitle}{!sources && backlog>0 && ' · '+backlog+' pending'}
             </span>
           </div>
-          <Action variant={running?'pause':'resume'} icon={running?'pause':'play'} disabled={busy || related.some(r=>!r.running)}
-            aria-label={action+' '+side+' '+title} title={action+' '+side+' '+title}
-            onClick={()=>change({side,alias:name,run:!running})}/>
+          <div className="node-actions">
+            <Action variant={running?'pause':'resume'} icon={running?'pause':'play'} disabled={busy || related.some(r=>!r.running)}
+              aria-label={action+' '+side+' '+title} title={action+' '+side+' '+title}
+              onClick={()=>change({side,alias:name,run:!running})}/>
+            {runDemo && related.some(r=>r.demo_queries) &&
+              <DemoQuery source={title} routes={related} disabled={busy||!running||!connected} run={runDemo}/>}
+          </div>
         </div>
       </div>
     })}
   </div>
 }
 
-function Flow({routes,change,busy}: {routes:Route[]; change:(cmd:Command)=>void; busy:boolean}) {
+function Flow({routes,change,busy,runDemo}: {routes:Route[]; change:(cmd:Command)=>void; busy:boolean; runDemo:RunDemo}) {
   const [details,setDetails] = useState(false)
   const bytes = routes.reduce((n,r)=>n+(r.progress?.bytes??0),0)
   const held = routes.some(r=>!r.delivery_running && r.capture_running)
@@ -108,7 +113,7 @@ function Flow({routes,change,busy}: {routes:Route[]; change:(cmd:Command)=>void;
     </div>
     <div className="group-flow">
       <h3>Sources</h3><h3>Durable queue</h3><h3>Destinations</h3>
-      <Connections routes={routes} side="source" change={change} busy={busy}/>
+      <Connections routes={routes} side="source" change={change} busy={busy} runDemo={runDemo}/>
       <button className="group-queue" aria-expanded={details} onClick={()=>setDetails(!details)}>
         <StageIcon stage="queue"/>
         <strong>SQLite</strong>
@@ -126,7 +131,8 @@ function routeName(route:Route) {
   return label(route,'source')+' → '+label(route,'destination')
 }
 
-export function GroupView({routes,view,change,busy,open,recover}: {
+export function GroupView({routes,view,change,busy,open,recover,runDemo}: {
+  runDemo:RunDemo
   routes:Route[]; view:string; change:(cmd:Command)=>void; busy:boolean; open:()=>void; recover:(route:string)=>void
 }) {
   const [selected,setSelected] = useState(routes[0].route)
@@ -147,7 +153,7 @@ export function GroupView({routes,view,change,busy,open,recover}: {
   })
   return <>
     <Summary routes={routes}/>
-    <Flow routes={routes} change={change} busy={busy}/>
+    <Flow routes={routes} change={change} busy={busy} runDemo={runDemo}/>
     {routes.some(r=>r.alert) && routes.filter(r=>r.alert).map(r=><div className="notice" role="alert" key={r.route}>
       {routeName(r)} · {r.alert}
       {r.recoverable && <Action icon="restore" busy={busy} onClick={()=>recover(r.route)}>Rebuild into separate targets</Action>}

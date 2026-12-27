@@ -175,6 +175,11 @@ function Dashboard() {
           </div>
           {!status.config?<Action variant="primary" icon="add" onClick={()=>go('New pipeline')}>Configure a pipeline</Action>:
             <GroupView key={name} routes={routes} view={view} busy={busy||!!connection}
+              runDemo={async (route,table)=>{
+                const response=await request('/api/groups/'+name+'/demo',{route,table})
+                setRefresh(n=>n+1)
+                return (await response.json()).value
+              }}
               change={cmd=>change('connection',cmd)} recover={route=>change('recover',undefined,route)} open={()=>go('Activity log')}/>}
         </>}
       </main>

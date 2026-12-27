@@ -31,6 +31,13 @@ and Go executable, and creates the example tables if needed. The source is
 `ecommerce` on port 5433 and the destination is `analytics` on 5434.
 Both ports bind to loopback. Use fresh, empty destination tables.
 
+The demo script enables **Run query** on source cards with supported tables.
+Choose a table, review the SQL and confirm to commit one row to the local
+source. The server selects the statement from a fixed set for the demo
+databases. These writes use reserved IDs of `-1` and can reach every pipeline
+subscribed to the table. Pause a destination to watch its queue grow, then
+resume it to deliver the changes. The feature requires `DATARELAY_DEMO_WRITES=1`.
+
 On the first run, use `.\demo.ps1 -Configure` to select tables and options in
 the dashboard before starting. For an existing pipeline this opens the dashboard
 with the workers paused. The configuration is stored next to `state/relay.db`.

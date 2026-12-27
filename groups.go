@@ -71,6 +71,9 @@ func (m *manager) groupStatus(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		status["route"] = name
+		if queries := a.demoQueries(); len(queries) > 0 {
+			status["demo_queries"] = queries
+		}
 		routes = append(routes, status)
 	}
 	jsonResponse(w, routes)
@@ -199,11 +202,15 @@ func (m *manager) groupAction(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "local JSON requests only", 403)
 		return
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	name, action := r.PathValue("name"), r.PathValue("action")
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	dec.DisallowUnknownFields()
+	if action == "demo" {
+		m.runDemo(w, r, dec)
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if action == "create" {
 		var d groupDefinition
 		if err := dec.Decode(&d); err != nil {

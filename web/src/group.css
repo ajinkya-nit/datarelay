@@ -104,6 +104,32 @@
 .connection-node .action {width:31px;min-height:31px;flex:none;padding:0;color:#5e697a}
 .connection-node .action.resume {color:#076c4c}
 .connection-node .glyph {width:13px;height:13px}
+.node-actions {display:grid;justify-items:end;gap:7px;flex:none}
+.node-actions .query-launch {
+  width:auto;
+  min-height:28px;
+  padding:0 8px;
+  font-size:11px;
+  gap:5px;
+  color:var(--rust);
+  background:var(--tint);
+  border-color:#ffd2bb;
+}
+.node-actions .query-launch:hover {background:#ffe4d4}
+.query-dialog {width:min(550px,calc(100% - 28px));text-align:left}
+.query-dialog .walkthrough-body {display:grid;gap:14px;font-size:13px}
+.query-dialog pre {
+  padding:16px;
+  border-radius:9px;
+  background:#1f2937;
+  color:#fff;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+.query-dialog code {line-height:1.7}
+.query-result,.query-actions {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.query-result {padding:12px;background:#f6f8fa;border-radius:8px}
+.query-actions {justify-content:flex-end}
 .group-queue {flex-direction:column;padding:19px 8px;gap:5px;border-color:#f5a984;white-space:normal}
 .group-queue:hover,.group-queue[aria-expanded=true] {background:#fff8f4;border-color:var(--accent)}
 .group-queue .stage-icon {width:48px;height:48px;margin-bottom:4px}
@@ -135,6 +161,8 @@
 .draft-table {padding:12px 0;border-bottom:1px solid var(--line)}
 .draft-table summary {color:var(--rust);cursor:pointer;font-size:12px;margin:8px 0}
 @media(max-width:1220px) {
+  .node-actions .query-launch {font-size:0;gap:0;width:31px}
+  .query-dialog .walkthrough-body {padding:16px}
   .group-flow {padding-inline:22px}
   .connection-node {padding:12px 10px;gap:8px}
   .connection-node .stage-icon {width:32px;height:32px}
@@ -182,6 +210,7 @@
   .delivery {font-size:11px}
 }
 @media(max-width:579px) {
+  .node-actions .query-launch {width:auto;gap:5px;font-size:11px}
   .group-flow {grid-template-columns:1fr;gap:10px;padding:18px}
   .group-flow h3:nth-child(2) {grid-row:3}
   .group-flow h3:nth-child(3) {grid-row:5}
@@ -199,6 +228,7 @@
   .source-draft {padding:14px}
 }
 @media(max-width:500px) {
+  .node-actions .query-launch {font-size:0;gap:0;width:36px}
   .flow-tools {width:100%;justify-content:space-between}
   .stat {position:relative;padding:12px}
   .stat .tile {position:absolute;bottom:11px;right:10px;width:25px;height:25px}
