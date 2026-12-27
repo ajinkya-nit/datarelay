@@ -32,8 +32,10 @@ and Go executable, and creates the example tables if needed. The source is
 Both ports bind to loopback. Use fresh, empty destination tables.
 
 The demo script enables **Run query** on source cards with supported tables.
-Choose a table, review the SQL and confirm to commit one row to the local
-source. The server selects the statement from a fixed set for the demo
+Each click immediately writes one row to the displayed table and shows the
+result on the card. Use **Edit** (pencil) to preview the SQL, choose a table
+and **Save default** for this source in your browser without running it.
+The server selects the statement from a fixed set for the demo
 databases. These writes use reserved IDs of `-1` and can reach every pipeline
 subscribed to the table. Pause a destination to watch its queue grow, then
 resume it to deliver the changes. The feature requires `DATARELAY_DEMO_WRITES=1`.

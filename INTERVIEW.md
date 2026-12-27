@@ -22,17 +22,18 @@ a separate empty target with the same schema because the default pipeline
 already writes to analytics.products. Wait for the initial copy to finish.
 
 Click **Pause** on Redis in **Replication path**. Leave both sources capturing.
-Open **Run query** on ecommerce, select **products** and review the SQL.
-Click **Run query** in the dialog to commit a stock change. The dialog shows
-the new stock and the live pending count for routes tracking products.
-Close it and repeat on warehouse with **shipments**.
+Click **Edit** (pencil) on ecommerce, select **products**, review the SQL and
+click **Save default**. Click **Run query** once on the card to commit a stock
+change. Watch the stock update on the card and the pending count rise in
+the queue. Repeat on warehouse with **shipments**.
 
 Check **Route checkpoints**. With no other writes, each Redis route has
 one pending change while both analytics routes catch up. Click **Resume**
 on Redis and watch the pending count return to zero. Pausing a source
 instead stops capture for that source while queued changes can still drain.
 
-If ecommerce also tracks **orders**, run that query once. Open **Joined views**
+If ecommerce also tracks **orders**, use **Edit** to save it as the default
+and click **Run query** once. Open **Joined views**
 and select `order_shipments`. The view matches `orders.id` to
 `shipments.order_id` in analytics. The demo order and shipment share ID `-1`.
 

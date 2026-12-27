@@ -122,16 +122,32 @@
   border-top:1px solid #edf0f5;
   font-size:12px;
 }
-.query-launch {
+.query-controls {
+  display:flex;
+  align-items:center;
+  width:100%;
+  flex-wrap:wrap;
+  gap:6px;
+}
+.query-controls [role=status] {
+  flex:1;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.query-error {overflow-wrap:anywhere}
+.query-edit,.query-launch {
   min-height:30px;
   padding:0 9px;
   font-size:12px;
   gap:5px;
+}
+.query-edit {color:#52627a}
+.query-launch {
   color:var(--rust);
   background:var(--tint);
   border-color:#ffd2bb;
 }
-.query-launch .glyph {width:15px;height:15px}
+.query-edit .glyph,.query-launch .glyph,.query-launch .spinner {width:15px;height:15px}
 .query-launch:enabled:hover {background:#ffe4d4}
 .walkthrough.query-dialog {width:min(570px,calc(100% - 28px));text-align:left}
 .query-dialog .walkthrough-header h2 {overflow-wrap:anywhere;min-width:0}
@@ -240,7 +256,7 @@
   .group-queue .stage-icon {height:32px;width:32px;margin:0}
   .connection-node {padding:12px 14px;gap:12px}
   .node-toggle {min-height:36px;width:36px}
-  .query-launch {min-height:36px}
+  .query-edit,.query-launch {min-height:36px}
   .query-dialog pre {padding:12px}
   .query-actions {gap:8px}
   .query-actions .action {flex:1;padding:0 10px}
@@ -258,14 +274,23 @@
   .stat strong span {font-size:13px}
   .pipeline-heading button {font-size:12px}
 }
+@container (max-width:305px) {
+  .query-edit span {display:none}
+  .query-edit {padding-inline:7px}
+}
+@container (max-width:255px) {
+  .query-controls [role=status] {flex-basis:100%}
+  .query-launch {flex:1}
+  .query-edit span {display:inline}
+}
 @container (max-width:225px) {
   .connection-node .stage-icon {width:24px;height:24px}
   .connection-node .node-copy strong {font-size:13px}
   .node-actions,.node-status,.node-actions .muted {font-size:11px;gap:4px}
-  .query-launch {font-size:11px;gap:3px;padding-inline:6px}
+  .query-launch,.query-edit {font-size:11px;gap:3px;padding-inline:6px}
   .query-launch .glyph {width:13px}
 }
 @container (max-width:190px) {
-  .query-launch .glyph {display:none}
+  .query-edit span {display:none}
   .node-actions,.node-status,.node-actions .muted {font-size:10.5px}
 }
