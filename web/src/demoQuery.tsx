@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { createContext, useContext, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Action } from './button'
 import type { Route } from './group'
 
 export type RunDemo = (route:string,table:string)=>Promise<string>
+export const DemoDefaults = createContext<Map<string,string>|undefined>(undefined)
 
 const results:Record<string,string> = {
   products:'Stock', orders:'Quantity', shipments:'Shipped at', customers:'Customer'
@@ -19,9 +20,11 @@ export function DemoQuery({source,routes,disabled,run}: {
   source:string; routes:Route[]; disabled:boolean; run:RunDemo
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const demo = useContext(DemoDefaults)
   const tables = [...new Set(routes.flatMap(r=>Object.keys(r.demo_queries??{})))].sort()
   const key = 'datarelay.demoTable.'+routes.map(r=>r.route).sort().join(',')
   const [saved,setSaved] = useState(()=>{
+    if(demo)return demo.get(key)
     try { return localStorage.getItem(key) } catch { return null }
   })
   const fallback = tables.includes('products') ? 'products' : tables[0]
@@ -41,7 +44,8 @@ export function DemoQuery({source,routes,disabled,run}: {
       setError('')
     }
     setSaved(draft)
-    try { localStorage.setItem(key,draft) } catch { /* Keep the selection in memory. */ }
+    if(demo)demo.set(key,draft)
+    else try { localStorage.setItem(key,draft) } catch { /* Keep the selection in memory. */ }
     dialog.current?.close()
   }
 
@@ -90,7 +94,7 @@ export function DemoQuery({source,routes,disabled,run}: {
           </select>
         </label>
         <pre><code>{targets[0]?.demo_queries?.[draft]}</code></pre>
-        <p>Save the default for this source in this browser. Each click on <strong>Run query</strong> writes one demo row. All pipelines tracking this table can receive the change.</p>
+        <p>{demo?'This preset lasts until you reset the simulation or reload.':'Save the default for this source in this browser.'} Each click on <strong>Run query</strong> writes one demo row. All pipelines tracking this table can receive the change.</p>
         <div className="query-result" role="status">
           <span>{paused} of {targets.length} routes paused</span>
           <strong>{queued.toLocaleString()} pending</strong>

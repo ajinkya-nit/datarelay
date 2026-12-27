@@ -10,6 +10,11 @@ keep writing to the source, then prove that the destination catches up.
 
 ## Five-minute demo
 
+For a browser-only walkthrough, select **Explore live demo**. Turn off
+**Auto data** before counting manual writes. Use **Reset demo** to start
+over. The public demo simulates the engine. To demonstrate real database
+writes, run the local stack and select **Open workspace**.
+
 Start in **Connections**. Test the `warehouse` source and select `public.shipments`.
 Point out that a shipment is identified by the pair `warehouse_id` and
 `shipment_id`. Test the `default` destination to compare the analytics schema.
@@ -47,7 +52,7 @@ This browser simulation uses sample values. The terminal rehearsal below
 exercises the actual databases and verifies the copied rows.
 
 Start Docker Desktop, then run `.\demo.ps1` in PowerShell 7. If DataRelay is
-already running, reuse it. Open [the dashboard](http://127.0.0.1:8080/) and
+already running, reuse it. Open [the dashboard](http://127.0.0.1:8080/#workspace) and
 sign in before sharing the screen. The local token is in `state/dashboard.token`.
 Select **default** or its ecommerce → analytics route in **commerce** and
 confirm it is running, with matching checkpoints and zero

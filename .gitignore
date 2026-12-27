@@ -3,4 +3,5 @@
 /state/
 /web/node_modules/
 /web/dist/
+/web/website-dist/
 /datarelay.exe

@@ -13,7 +13,46 @@ retained WAL and activity per pipeline. Throughput uses real delivery counts
 in five-second windows. Run `.\rehearse.ps1 -Interactive` in a second terminal
 to walk through an outage and verify recovery against both databases.
 
-## Run the demo
+## Explore the public website
+
+Choose **Explore live demo** on the home page. Each tab simulates the Go
+API in memory with its own commerce pipeline. No login, database or Go
+process is needed. Reload or choose **Reset demo** to restore sample data,
+presets, pipelines and views.
+
+Turn off **Auto data** and wait for zero pending changes. Pause Redis and
+click **Run query** three times on ecommerce. Analytics catches up while
+Redis holds three changes. Resume Redis to drain its queue. SQL, connection
+tests, timings and storage sizes are simulated. Use the local Go stack
+below to test actual persistence and recovery.
+
+Preview the Railway build from the project root with Node.js 22.12 or newer.
+
+```powershell
+npm.cmd ci --prefix web
+npm.cmd test --prefix web
+npm.cmd run build:website --prefix web
+npm.cmd run preview:website --prefix web
+```
+
+### Deploy to Railway
+
+Create a [Railway Website](https://railway.com/guides/static-hosting)
+from this GitHub repository and select the `main` branch.
+
+| Setting | Value |
+| --- | --- |
+| Root directory | `/web` |
+| Build command | `npm run build:website` |
+| Static output directory | `website-dist` |
+
+Publish only the static output. The website needs no start command,
+environment secrets, database service or volume. Hash links such as
+`/#demo`, `/#architecture` and `/#docs` work directly on static hosting.
+Verify that **Explore live demo** starts without credentials and that
+`/#workspace` on the public build returns to the home page.
+
+## Run the local Go demo
 
 Start Docker Desktop. Use PowerShell 7, Go 1.27.5 or newer (the script also
 recognizes the local `.tools/go` installation) and Node.js 22.12+ with npm.
@@ -23,7 +62,7 @@ From the project root run:
 .\demo.ps1
 ```
 
-Open [the dashboard](http://127.0.0.1:8080). Sign in with the token in
+Select **Open workspace** or open [the local dashboard](http://127.0.0.1:8080/#workspace). Sign in with the token in
 `state/dashboard.token` or set `DATARELAY_TOKEN` before starting the server.
 The script creates a local
 password in `.env` on first use, starts both databases, builds the dashboard

@@ -11,6 +11,10 @@ import { Connections } from './connections'
 import { JoinedViews } from './joins'
 import { type Status } from './overview'
 import { GroupView, groupState, type Route, type Command } from './group'
+import { Simulation } from './simulation'
+import { DemoDefaults } from './demoQuery'
+import { Site } from './site'
+import './site.css'
 
 const views = [
   {name:'Overview',icon:'overview'},
@@ -40,13 +44,15 @@ function Login({signIn,error}:{signIn:(key:string)=>void;error:string}) {
       {error && <p role="alert" className="warning">{error}</p>}
       <Action variant="primary" type="submit">Sign in <Icon name="forward"/></Action>
       <Walkthrough/>
+      <a className="back-link" href="#home">Back to DataRelay</a>
     </form>
   </main>
 }
 
-function Dashboard() {
-  const [token,setToken]=useState(sessionStorage.getItem('relay-token') || '')
-  const [name,setName]=useState('default')
+function Dashboard({demo,reset}:{demo?:Simulation; reset:()=>void}) {
+  const [token,setToken]=useState(()=>demo?'':sessionStorage.getItem('relay-token') || '')
+  const [name,setName]=useState(demo?'commerce':'default')
+  const [automatic,setAutomatic]=useState(demo?.automatic??true)
   const [names,setNames]=useState<string[]>([])
   const [routes,setRoutes]=useState<Route[]>([])
   const status:Status|undefined=routes[0]
@@ -69,6 +75,7 @@ function Dashboard() {
   }
 
   async function request(url:string,body?:unknown,signal?:AbortSignal) {
+    if(demo)return Response.json(demo.request(url,body))
     const response=await fetch(url,{signal,method:body?'POST':'GET',
       headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
       body:body?JSON.stringify(body):undefined})
@@ -78,7 +85,16 @@ function Dashboard() {
   }
 
   useEffect(()=>{
-    if(!token)return
+    if(!demo)return
+    const timer=window.setInterval(()=>{
+      demo.advance(automatic)
+      setRefresh(n=>n+1)
+    },1000)
+    return ()=>window.clearInterval(timer)
+  },[demo,automatic])
+
+  useEffect(()=>{
+    if(!token&&!demo)return
     const controller=new AbortController()
     let timer:number
     async function poll(){
@@ -97,11 +113,11 @@ function Dashboard() {
       }catch{
         if(!controller.signal.aborted)setConnection('Connection lost. Retrying…')
       }
-      if(!controller.signal.aborted)timer=window.setTimeout(poll,1500)
+      if(!demo&&!controller.signal.aborted)timer=window.setTimeout(poll,1500)
     }
     poll()
     return ()=>{controller.abort();clearTimeout(timer)}
-  },[token,name,refresh])
+  },[token,name,refresh,demo])
 
   function select(next:string){
     setMenu(false)
@@ -122,7 +138,7 @@ function Dashboard() {
     finally{setBusy(false)}
   }
 
-  if(!token)return <Login error={loginError} signIn={key=>{
+  if(!token&&!demo)return <Login error={loginError} signIn={key=>{
     sessionStorage.setItem('relay-token',key)
     setToken(key)
     setError('')
@@ -135,7 +151,7 @@ function Dashboard() {
   return <div className="shell">
     {menu && <button aria-label="Close navigation" className="backdrop" onClick={()=>setMenu(false)}/>}
     <aside className={menu?'open':''}>
-      <Brand/>
+      {demo?<a href="#home"><Brand/></a>:<Brand/>}
       <div className="rail-title">Workspace</div>
       <nav aria-label="Pipeline views">
         {views.map(({name:page,icon})=><button key={page} aria-current={view===page?'page':undefined}
@@ -147,7 +163,8 @@ function Dashboard() {
           <Icon name="branch"/><span>{n}</span>{n===name && <i className={'dot '+health.toLowerCase()} aria-label={health}/>}
         </button>)}
       </nav>
-      <footer><Walkthrough/><button onClick={()=>signOut()}><Icon name="exit"/>Sign out</button></footer>
+      <footer><Walkthrough label={demo?'Follow a write':'Try a demo'}/>{demo?<><a href="#docs"><Icon name="info"/>Documentation</a>
+        <a href="#home"><Icon name="exit"/>Exit demo</a></>:<button onClick={()=>signOut()}><Icon name="exit"/>Sign out</button>}</footer>
     </aside>
     <div className="workspace">
       <header>
@@ -161,6 +178,17 @@ function Dashboard() {
         </div>
       </header>
       <main>
+        {demo && <div className="demo-strip">
+          <a href="#home" title="Back to DataRelay"><Icon name="exit"/> Exit demo</a>
+          <strong>Simulation</strong>
+          <span>Pause a destination to see its queue grow.</span>
+          <button role="switch" aria-checked={automatic} onClick={()=>{
+            demo.automatic=!automatic
+            setAutomatic(demo.automatic)
+          }}>
+            <i/>Auto data</button>
+          <Action icon="restore" onClick={reset}>Reset demo</Action>
+        </div>}
         {(connection||error) && <div role="alert" className="notice">{connection||error}</div>}
         {view==='Joined views'?<JoinedViews request={request}/>:
         browsing?<Connections request={request} create={source=>go('New pipeline',source)}/>:
@@ -187,4 +215,24 @@ function Dashboard() {
   </div>
 }
 
-createRoot(document.getElementById('root')!).render(<Dashboard />)
+const local = import.meta.env.MODE !== 'website' && ['localhost','127.0.0.1'].includes(location.hostname)
+function App() {
+  const [page,setPage]=useState(location.hash)
+  const [demo,setDemo]=useState(()=>new Simulation())
+  const [revision,setRevision]=useState(0)
+  useEffect(()=>{
+    const navigate=()=>{setPage(location.hash);window.scrollTo(0,0)}
+    window.addEventListener('hashchange',navigate)
+    return ()=>window.removeEventListener('hashchange',navigate)
+  },[])
+  function reset() {
+    setDemo(new Simulation())
+    setRevision(n=>n+1)
+  }
+  if(page==='#demo')return <DemoDefaults.Provider value={demo.defaults}>
+    <Dashboard key={revision} demo={demo} reset={reset}/>
+  </DemoDefaults.Provider>
+  if(local && page==='#workspace')return <Dashboard reset={reset}/>
+  return <Site page={page} local={local}/>
+}
+createRoot(document.getElementById('root')!).render(<App/>)

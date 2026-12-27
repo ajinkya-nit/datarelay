@@ -3,6 +3,9 @@
  "private": true,
  "type": "module",
  "scripts": {
+  "build:website": "tsc --noEmit && vite build --mode website --outDir website-dist",
+  "preview:website": "vite preview --outDir website-dist",
+  "test": "node --experimental-strip-types --test tests/*.test.mjs",
   "build": "tsc --noEmit && vite build"
  },
  "dependencies": {

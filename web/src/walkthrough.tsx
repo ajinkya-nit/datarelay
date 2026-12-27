@@ -31,7 +31,7 @@ const steps = [
   }
 ]
 
-export function Walkthrough() {
+export function Walkthrough({label='Try a demo'}:{label?:string}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [step, setStep] = useState(0)
   const [outage, setOutage] = useState(false)
@@ -59,7 +59,7 @@ export function Walkthrough() {
     <Action icon="play" className="walkthrough-launch" onClick={() => {
       reset()
       dialog.current?.showModal()
-    }}>Try a demo</Action>
+    }}>{label}</Action>
     <dialog ref={dialog} className="walkthrough" aria-labelledby="walkthrough-title">
       <div className="walkthrough-header">
         <div>
