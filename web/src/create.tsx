@@ -124,7 +124,7 @@ export function Create({request,created,cancel,initialSource,names}: {
   return <section className="panel create-group">
     <h1>New pipeline</h1>
     <fieldset disabled={busy}>
-      <label>Pipeline name<input required placeholder="commerce" value={name} onChange={e=>setName(e.target.value)}/></label>
+      <label>Pipeline name<input required placeholder="e.g. orders_to_redis" value={name} onChange={e=>setName(e.target.value)}/></label>
       {name && !validName && <p className="warning">Choose a unique name of up to 32 lowercase letters, digits or underscores, starting with a letter.</p>}
       {(['source','destination'] as const).map(side => <div key={side}>
         <h2>{side === 'source' ? 'Sources' : 'Destinations'}</h2>
@@ -143,7 +143,12 @@ export function Create({request,created,cancel,initialSource,names}: {
     </fieldset>
     {(error||connectionError) && <p role="alert" className="mt-4 warning">{error||connectionError}</p>}
     <div className="draft-footer">
-      <span className="muted">{ready ? routes.length+' independent '+(routes.length===1?'route':'routes') : 'Select tables and destinations for each source.'}</span>
+      <span className={validName ? 'muted' : 'warning'} aria-live="polite">
+        {!name ? 'Enter a pipeline name at the top of the form.' :
+          !validName ? 'Use a unique pipeline name of up to 32 lowercase letters, digits or underscores, starting with a letter.' :
+          ready ? routes.length+' independent '+(routes.length===1?'route':'routes') :
+          'Select tables and destinations for each source.'}
+      </span>
       <Action variant="primary" icon="play" busy={busy} disabled={!validName || !ready} onClick={save}>Create and start</Action>
       <Action icon="close" disabled={busy} onClick={cancel}>Cancel</Action>
     </div>
