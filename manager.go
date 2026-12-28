@@ -23,6 +23,7 @@ type manager struct {
 	mu        sync.Mutex
 	root      *control
 	pipelines map[string]*control
+	groups    map[string][]string
 	token     string
 }
 
@@ -176,6 +177,10 @@ func (m *manager) pipeline(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var err error
+		if m.groups[name] != nil {
+			http.Error(w, "pipeline name already in use", 409)
+			return
+		}
 		a, err = m.newControl(name, c)
 		if err == nil {
 			err = m.checkTargets(a, c)
@@ -271,6 +276,9 @@ func (m *manager) catalog(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *manager) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/groups", m.authorized(m.groupList))
+	mux.HandleFunc("GET /api/groups/{name}", m.authorized(m.groupStatus))
+	mux.HandleFunc("POST /api/groups/{name}/{action}", m.authorized(m.groupAction))
 	mux.HandleFunc("GET /api/connections", m.authorized(m.connections))
 	mux.HandleFunc("GET /api/endpoints", m.authorized(m.endpoints))
 	mux.HandleFunc("GET /api/joins/{destination}", m.authorized(m.joins))

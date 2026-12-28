@@ -96,10 +96,14 @@ func (a *control) shouldStart() bool {
 }
 
 func (a *control) persistPause(paused bool) error {
+	return persistFlag(a.path+".paused", paused)
+}
+
+func persistFlag(path string, paused bool) error {
 	if paused {
-		return os.WriteFile(a.path+".paused", []byte("1"), 0600)
+		return os.WriteFile(path, []byte("1"), 0600)
 	}
-	err := os.Remove(a.path + ".paused")
+	err := os.Remove(path)
 	if os.IsNotExist(err) {
 		return nil
 	}

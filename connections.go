@@ -116,33 +116,49 @@ func (m *manager) testEndpoint(w http.ResponseWriter, r *http.Request) {
 // A second pipeline writing the same SQL table could replay a snapshot on top
 // of the first. Compare resolved endpoints, including aliases for the same DB.
 func (m *manager) checkTargets(a *control, c config) error {
+	for _, other := range m.pipelines {
+		if err := checkTargetPair(a, c, other); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkTargetPair(a *control, c config, other *control) error {
+	if other.engine == nil {
+		return nil
+	}
+	existing := other.engine.config
 	if c.Kind != "" && c.Kind != "postgres" {
+		if a.destination == other.destination && a.source == other.source && c.Kind == existing.Kind {
+			for _, table := range c.Tables {
+				for _, used := range existing.Tables {
+					if c.mapping(table).Target == existing.mapping(used).Target {
+						return fmt.Errorf("destination %s already has a route for %s", c.DestinationRef, table)
+					}
+				}
+			}
+		}
 		return nil
 	}
 	target, err := pgx.ParseConfig(a.destination)
 	if err != nil {
 		return err
 	}
-	for name, other := range m.pipelines {
-		if other.engine == nil {
-			continue
-		}
-		existing := other.engine.config
-		if existing.Kind != "" && existing.Kind != "postgres" {
-			continue
-		}
-		db, err := pgx.ParseConfig(other.destination)
-		if err != nil {
-			return err
-		}
-		if db.Host != target.Host || db.Port != target.Port || db.Database != target.Database {
-			continue
-		}
-		for _, table := range c.Tables {
-			for _, used := range existing.Tables {
-				if tableID(c.mapping(table).Target).Sanitize() == tableID(existing.mapping(used).Target).Sanitize() {
-					return fmt.Errorf("Destination table %s is already used by %s. Choose a separate target.", c.mapping(table).Target, name)
-				}
+	if existing.Kind != "" && existing.Kind != "postgres" {
+		return nil
+	}
+	db, err := pgx.ParseConfig(other.destination)
+	if err != nil {
+		return err
+	}
+	if db.Host != target.Host || db.Port != target.Port || db.Database != target.Database {
+		return nil
+	}
+	for _, table := range c.Tables {
+		for _, used := range existing.Tables {
+			if tableID(c.mapping(table).Target).Sanitize() == tableID(existing.mapping(used).Target).Sanitize() {
+				return fmt.Errorf("Destination table %s already has a route. Choose a separate target.", c.mapping(table).Target)
 			}
 		}
 	}

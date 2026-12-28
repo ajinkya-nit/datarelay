@@ -26,6 +26,8 @@ type control struct {
 	engine                    *engine
 	cancel                    context.CancelFunc
 	done                      chan struct{}
+	workers                   map[string]*worker
+	runCtx                    context.Context
 }
 
 func (a *control) create(c config) error {
@@ -69,8 +71,15 @@ func (a *control) start() {
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.cancel = cancel
+	a.runCtx = ctx
+	a.workers = map[string]*worker{}
 	a.done = make(chan struct{})
-	go func() { defer close(a.done); a.engine.run(ctx) }()
+	go func() { defer close(a.done); a.engine.monitor(ctx) }()
+	for _, side := range []string{"source", "destination"} {
+		if _, err := os.Stat(a.path + "." + side + ".paused"); os.IsNotExist(err) {
+			a.startWorker(side)
+		}
+	}
 }
 
 func (a *control) pause() {
@@ -78,8 +87,12 @@ func (a *control) pause() {
 		return
 	}
 	a.cancel()
+	for side := range a.workers {
+		a.stopWorker(side)
+	}
 	<-a.done
 	a.cancel = nil
+	a.runCtx = nil
 }
 
 func endpoint(dsn string) string {
@@ -93,22 +106,31 @@ func endpoint(dsn string) string {
 func (a *control) status(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	result, err := a.snapshot(r.Context())
+	if err != nil {
+		http.Error(w, "queue unavailable", 500)
+		return
+	}
+	jsonResponse(w, result)
+}
+
+func (a *control) snapshot(ctx context.Context) (map[string]any, error) {
 	target := endpoint(a.destination)
 	if a.engine != nil && a.engine.config.Kind != "" && a.engine.config.Kind != "postgres" {
 		target = a.engine.config.Kind
 	}
 	result := map[string]any{"source": endpoint(a.source), "destination": target, "running": a.cancel != nil}
+	result["capture_running"] = a.workers["source"] != nil
+	result["delivery_running"] = a.workers["destination"] != nil
 	if e := a.engine; e != nil {
-		p, err := e.queue.status(r.Context())
+		p, err := e.queue.status(ctx)
 		if err != nil {
-			http.Error(w, "queue unavailable", 500)
-			return
+			return nil, err
 		}
 		now := time.Now().Unix()
-		samples, err := e.queue.throughput(r.Context(), now)
+		samples, err := e.queue.throughput(ctx, now)
 		if err != nil {
-			http.Error(w, "metrics unavailable", 500)
-			return
+			return nil, err
 		}
 		result["throughput"] = samples
 		result["server_time"] = now
@@ -116,12 +138,21 @@ func (a *control) status(w http.ResponseWriter, r *http.Request) {
 		defer e.mu.Unlock()
 		result["config"] = e.config
 		result["progress"] = p
-		result["health"] = e.health
+		health := map[string]string{}
+		for side, value := range e.health {
+			health[side] = value
+		}
+		for _, side := range []string{"source", "destination"} {
+			if a.workers[side] == nil {
+				health[side] = "paused"
+			}
+		}
+		result["health"] = health
 		result["failures"] = e.failures
-		result["recent"] = e.recent
+		result["recent"] = append([]string(nil), e.recent...)
 		result["wal_bytes"] = e.walBytes
 		result["wal_status"] = e.walStatus
-		if a.cancel != nil && p.Pending > 0 && time.Since(e.lastDelivery) > 30*time.Second {
+		if a.workers["destination"] != nil && p.Pending > 0 && time.Since(e.lastDelivery) > 30*time.Second {
 			result["alert"] = "Delivery has stalled for more than 30 seconds"
 		}
 		if e.walStatus == "lost" || (e.walStatus == "missing" && p.Capture != "") {
@@ -131,9 +162,7 @@ func (a *control) status(w http.ResponseWriter, r *http.Request) {
 			result["alert"] = "High WAL retention. Check source and destination connectivity."
 		}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	json.NewEncoder(w).Encode(result)
+	return result, nil
 }
 
 func (a *control) change(w http.ResponseWriter, r *http.Request) {
@@ -224,6 +253,9 @@ func dashboard(ctx context.Context, source, destination, path string, c config, 
 	}
 	mux := http.NewServeMux()
 	if err = m.restore(start); err != nil {
+		return err
+	}
+	if err = m.restoreGroups(start); err != nil {
 		return err
 	}
 	m.routes(mux)
