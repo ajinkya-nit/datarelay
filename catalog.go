@@ -52,7 +52,7 @@ func discover(ctx context.Context, db *pgx.Conn) (map[string]tableInfo, error) {
  FROM pg_class t JOIN pg_namespace n ON n.oid=t.relnamespace JOIN pg_attribute a ON a.attrelid=t.oid
  WHERE t.relkind='r' AND t.relpersistence='p' AND NOT t.relispartition AND a.attnum>0 AND NOT a.attisdropped AND a.attgenerated=''
  AND n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema' AND t.relname<>'datarelay_applied'
- AND has_table_privilege(t.oid,'SELECT') AND n.nspname NOT LIKE 'datarelay_stage_%'
+ AND has_table_privilege(t.oid,'SELECT') AND n.nspname NOT LIKE 'datarelay_stage_%' AND n.nspname<>'datarelay_views'
  ORDER BY n.nspname,t.relname,a.attnum`)
 	if err != nil {
 		return nil, err

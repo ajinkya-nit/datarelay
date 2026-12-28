@@ -273,6 +273,9 @@ func (m *manager) catalog(w http.ResponseWriter, r *http.Request) {
 func (m *manager) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/connections", m.authorized(m.connections))
 	mux.HandleFunc("GET /api/endpoints", m.authorized(m.endpoints))
+	mux.HandleFunc("GET /api/joins/{destination}", m.authorized(m.joins))
+	mux.HandleFunc("GET /api/joins/{destination}/{view}", m.authorized(m.joins))
+	mux.HandleFunc("POST /api/joins/{destination}", m.authorized(m.joins))
 	mux.HandleFunc("POST /api/endpoints/{side}/{name}/test", m.authorized(m.testEndpoint))
 	mux.HandleFunc("GET /api/tables", m.authorized(m.catalog))
 	mux.HandleFunc("GET /api/pipelines", m.authorized(m.list))

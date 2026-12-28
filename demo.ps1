@@ -20,14 +20,16 @@ $exists = docker compose exec -T source psql -U datarelay -d ecommerce -At -c "S
 if ($exists -ne '1') {
     docker compose exec -T source psql -U datarelay -d ecommerce -v ON_ERROR_STOP=1 -c 'CREATE DATABASE warehouse'
 }
-$schema = 'CREATE TABLE IF NOT EXISTS public.shipments (warehouse_id integer, shipment_id bigint, carrier text NOT NULL, shipped_at timestamptz, PRIMARY KEY (warehouse_id, shipment_id))'
-docker compose exec -T source psql -U datarelay -d warehouse -v ON_ERROR_STOP=1 -c $schema
+$schema = 'CREATE TABLE IF NOT EXISTS public.shipments (warehouse_id integer, shipment_id bigint, carrier text NOT NULL, shipped_at timestamptz, PRIMARY KEY (warehouse_id, shipment_id)); ALTER TABLE public.shipments ADD COLUMN IF NOT EXISTS order_id bigint; CREATE INDEX IF NOT EXISTS shipments_order_id_idx ON public.shipments(order_id)'
 docker compose exec -T destination psql -U datarelay -d analytics -v ON_ERROR_STOP=1 -c $schema
+docker compose exec -T source psql -U datarelay -d warehouse -v ON_ERROR_STOP=1 -c $schema
 npm.cmd ci --prefix web --no-audit --no-fund
 npm.cmd run build --prefix web
 & $go build -o datarelay.exe .
+.\datarelay.exe --setup
+Get-Content -Raw demo-views.sql | docker compose exec -T destination psql -U datarelay -d analytics -v ON_ERROR_STOP=1 -f -
 if ($Configure) {
-    .\datarelay.exe --setup --serve
+    .\datarelay.exe --serve
 } else {
-    .\datarelay.exe --setup --serve --run
+    .\datarelay.exe --serve --run
 }
