@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { Icon, StageIcon } from './icons'
+import { Icon } from './icons'
 import { Action } from './button'
-import { Walkthrough } from './walkthrough'
 
 export type Status = {
   source: string
   destination: string
   running: boolean
   config?: {
+    source_ref?: string
+    destination_ref?: string
     tables: string[]
     kind?: string
     mappings?: Record<string, {target?:string; rename?:Record<string,string>; convert?:Record<string,string>; omit?:string[]}>
@@ -36,60 +37,6 @@ export function state(s: Status) {
 
 const number = (v:number) => v.toLocaleString('en-US')
 const size = (bytes:number) => bytes >= 1048576 ? (bytes/1048576).toFixed(1)+' MiB' : bytes >= 1024 ? (bytes/1024).toFixed(1)+' KiB' : bytes+' B'
-const label = (endpoint:string) => endpoint.split(' / ').at(-1)
-const kind = (s:Status) => ({redis:'Redis',elasticsearch:'Elasticsearch'}[s.config?.kind ?? ''] || 'PostgreSQL')
-
-function Flow({status:s}:{status:Status}) {
-  const [selected,setSelected]=useState<'source'|'queue'|'destination'|null>(null)
-  const p=s.progress!
-  const caughtUp=p.capture && p.capture===p.delivery && !p.pending
-  const details = {
-    source: 'PostgreSQL streams committed changes from the replication slot. The capture LSN advances after SQLite saves the batch.',
-    queue: 'SQLite holds whole transactions in order. If delivery stops, pending changes survive a restart.',
-    destination: kind(s)==='PostgreSQL'
-      ? 'PostgreSQL commits the row changes and a delivery marker together. A retry skips a batch with an existing marker.'
-      : kind(s)==='Redis'
-        ? 'Redis groups the writes in a transaction. Each row uses a stable key derived from its primary key.'
-        : 'Elasticsearch applies documents individually. Stable document IDs let a retry replay a partially delivered batch.'
-  }
-  const nodes = [
-    {stage:'source',title:'Source · PostgreSQL',value:label(s.source),sub:s.source.split(' / ')[0]},
-    {stage:'queue',title:'Queue · SQLite',value:number(p.pending)+' pending',sub:size(p.bytes)+' buffered'},
-    {stage:'destination',title:'Destination · '+kind(s),value:kind(s)==='PostgreSQL'?label(s.destination):kind(s),
-      sub:kind(s)==='PostgreSQL'?s.destination.split(' / ')[0]:s.health?.destination}
-  ] as const
-  return <section className="card flow">
-    <div className="card-title"><h2>Replication path</h2>
-      <div className="flow-tools">
-        <span className="muted">{s.config!.tables.length} {s.config!.tables.length===1?'table':'tables'}</span>
-        <Walkthrough/>
-      </div>
-    </div>
-    <div className="nodes">
-      {nodes.map(({stage,title,value,sub},i)=><div key={stage} className="stage">
-        {i>0 && <span className={'link '+(state(s)==='Running'?'live':'')} aria-hidden="true"><i/><Icon name="forward"/></span>}
-        <button className={'node '+stage} aria-expanded={selected===stage} aria-controls="stage-description"
-          onClick={()=>setSelected(selected===stage?null:stage)}>
-          <StageIcon stage={stage}/>
-          <span className="node-copy"><small>{title}</small><strong>{value}</strong><span className="muted">{sub}</span></span>
-          <Icon name="info"/>
-        </button>
-      </div>)}
-    </div>
-    <div id="stage-description" hidden={!selected} aria-live="polite">
-      {selected && <div className="explanation">
-        <span>{details[selected]}</span>
-        <Action variant="icon" icon="close" aria-label="Close stage details" onClick={()=>setSelected(null)}/>
-      </div>}
-    </div>
-    <div className="positions">
-      <div>Capture LSN <code>{p.capture || '—'}</code></div>
-      <div>Delivery LSN <code>{p.delivery || '—'}</code></div>
-      <div className={caughtUp?'synced':'muted'}><Icon name={caughtUp?'check':'latency'}/>{caughtUp?'Checkpoints match':p.pending?'Awaiting delivery':'Waiting for checkpoints'}</div>
-    </div>
-  </section>
-}
-
 function Throughput({status:s}:{status:Status}) {
   const [minutes,setMinutes]=useState(5)
   const [selected,setSelected]=useState<number>()
@@ -134,7 +81,7 @@ function Throughput({status:s}:{status:Status}) {
   </section>
 }
 
-export function Overview({status:s}:{status:Status}) {
+export function Metrics({status:s}:{status:Status}) {
   const p=s.progress!
   const [metric,setMetric]=useState<string>()
   const metrics=[
@@ -144,7 +91,6 @@ export function Overview({status:s}:{status:Status}) {
     {name:'Retries',value:number(s.failures),icon:'retry',color:'amber',detail:'Failed capture or delivery attempts since the server started. Open Activity log and search for “retry” to see the cause.'}
   ] as const
   return <>
-    <Flow status={s}/>
     <section className="metrics">{metrics.map(({name,value,icon,color})=><button key={name} className="card metric"
       aria-expanded={metric===name} aria-controls="metric-detail" onClick={()=>setMetric(metric===name?undefined:name)}>
       <span className={'tile '+color}><Icon name={icon}/></span><div><small>{name}</small><strong>{value}</strong></div>

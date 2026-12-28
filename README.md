@@ -55,16 +55,23 @@ To add a connection, set an environment variable such as
 `DATARELAY_SOURCE_SHOP` or `DATARELAY_DESTINATION_REPORTS` to its connection
 string before launch. The browser receives aliases and endpoint names. The
 server resolves credentials. Use lowercase pipeline names with letters, digits
-or underscores, beginning with a letter. Each named pipeline gets its own
-publication, slot, SQLite database and configuration under `state/relay.db.pipelines`.
+or underscores, beginning with a letter.
 
-Choose **New pipeline**, select a source and one or more destinations, then
-choose tables. The connector follows the configured endpoint. Selecting more
-than one destination creates independent pipelines, each with its own queue,
-slot and checkpoints. For example, `shipments` becomes `shipments_default`
-and `shipments_redis` when you select both. The form applies the same mappings
-to each destination and creates them sequentially. If a later creation fails,
-the form lists pipelines that have already started.
+Choose **New pipeline** and select one or more sources and destinations.
+For each source, choose tables and tick the destinations that should receive
+them. The dashboard shows one pipeline with a route for each selected pair.
+Two sources sending to both destinations give four routes. Each has its own
+publication, slot, SQLite queue and checkpoints. DataRelay saves group
+membership under `state/relay.db.groups` and named route state under
+`state/relay.db.pipelines`.
+
+Pause a destination in **Replication path** to queue changes for that
+destination while others continue. Resume it to drain its queues. Capture
+can slow or stop at the queue limit. Pausing a source stops new capture for
+that source while delivery can finish queued work. PostgreSQL retains WAL
+for paused slots subject to its retention limit. Click a route in
+**Route checkpoints** to inspect delivery progress. Connection pauses survive restarts.
+
 The catalog lists readable, permanent PostgreSQL tables
 with primary keys. Use `schema.table` outside the public schema. For PostgreSQL,
 prepare empty destination tables with compatible columns and keys first.
@@ -110,7 +117,12 @@ body of `{}` to test a source or destination. Use `GET /api/pipelines` to list p
 `GET /api/tables?source=default` to discover tables, and
 `GET /api/pipelines/{name}` for progress. Send JSON POST requests to
 `/api/pipelines/{name}/create`, `/start`, `/pause` or `/recover` under the
-same pipeline path. The default pipeline also supports the original
+same pipeline path. The dashboard uses `GET /api/groups` and
+`GET /api/groups/{name}` for grouped status. To group existing routes,
+POST `{"members":["default","cache"]}` to `/api/groups/commerce/create`.
+To pause Redis delivery, POST `{"side":"destination","alias":"redis","run":false}`
+to `/api/groups/commerce/connection`. Set `run` to true to resume.
+The default pipeline also supports the original
 `/api/pipeline` routes. Pauses persist across restarts.
 
 ## Follow an event

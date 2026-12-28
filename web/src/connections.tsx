@@ -100,7 +100,7 @@ export function Connections({ request, create }: { request: Request; create: (so
   const { endpoints, error } = useEndpoints(request)
   return <>
     <div className="headline"><h1>Connections</h1></div>
-    <p className="muted">Test a connection to check access and explore its PostgreSQL tables. Each pipeline connects one source to one destination.</p>
+    <p className="muted">Test a connection to check access and explore its PostgreSQL tables. Select multiple sources and destinations when creating a pipeline.</p>
     {error && <p role="alert" className="warning">{error}</p>}
     {(['source', 'destination'] as const).map(side => <section className="connection-group" key={side}>
       <h2>{side === 'source' ? 'Sources' : 'Destinations'}</h2>

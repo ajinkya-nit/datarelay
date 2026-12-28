@@ -9,7 +9,8 @@ import './style.css'
 import { Create } from './create'
 import { Connections } from './connections'
 import { JoinedViews } from './joins'
-import { ActivityLog, Configuration, Overview, state, type Status } from './overview'
+import { type Status } from './overview'
+import { GroupView, groupState, type Route, type Command } from './group'
 
 const views = [
   {name:'Overview',icon:'overview'},
@@ -44,7 +45,8 @@ function Dashboard() {
   const [token,setToken]=useState(sessionStorage.getItem('relay-token') || '')
   const [name,setName]=useState('default')
   const [names,setNames]=useState<string[]>([])
-  const [status,setStatus]=useState<Status>()
+  const [routes,setRoutes]=useState<Route[]>([])
+  const status:Status|undefined=routes[0]
   const [view,setView]=useState('Overview')
   const [initialSource,setInitialSource]=useState('default')
   const [menu,setMenu]=useState(false)
@@ -54,12 +56,11 @@ function Dashboard() {
   const [loginError,setLoginError]=useState('')
   const [updated,setUpdated]=useState('')
   const [refresh,setRefresh]=useState(0)
-  const path='/api/pipelines/'+name
 
   function signOut(message='') {
     sessionStorage.removeItem('relay-token')
     setToken('')
-    setStatus(undefined)
+    setRoutes([])
     setLoginError(message)
     setMenu(false)
   }
@@ -79,10 +80,14 @@ function Dashboard() {
     let timer:number
     async function poll(){
       try{
-        const [current,list]=await Promise.all([request(path,undefined,controller.signal),request('/api/pipelines',undefined,controller.signal)])
-        const [data,items]=await Promise.all([current.json(),list.json()])
+        const list=await request('/api/groups',undefined,controller.signal)
+        const items:string[]=await list.json()
         if(controller.signal.aborted)return
-        setStatus(data)
+        if(!items.includes(name)){select(items[0]);return}
+        const current=await request('/api/groups/'+name,undefined,controller.signal)
+        const data:Route[]=await current.json()
+        if(controller.signal.aborted)return
+        setRoutes(data)
         setNames(items)
         setUpdated(new Date().toLocaleTimeString('en-GB'))
         setConnection('')
@@ -99,14 +104,15 @@ function Dashboard() {
     setMenu(false)
     setView('Overview')
     setError('')
-    if(next!==name){setName(next);setStatus(undefined);setUpdated('')}
+    if(next!==name){setName(next);setRoutes([]);setUpdated('')}
   }
 
-  async function change(action:string){
+  async function change(action:string,command?:Command,route?:string){
     setBusy(true)
     setError('')
     try{
-      const response=await request(path+'/'+action,{})
+      const target=action==='recover'?'/api/pipelines/'+(route??name):'/api/groups/'+name
+      const response=await request(target+'/'+action,command??{})
       if(action==='recover')select((await response.json()).name)
       setRefresh(n=>n+1)
     }catch(e){setError(String(e))}
@@ -120,7 +126,8 @@ function Dashboard() {
   }}/>
   const creating=view==='New pipeline'
   const browsing=view==='Connections'||view==='Joined views'
-  const health=status?state(status):'Loading'
+  const running=routes.some(r=>r.running)
+  const health=status?.config?groupState(routes):'Unconfigured'
   const go=(page:string,source='default')=>{setInitialSource(source);setView(page);setMenu(false);setError('')}
   return <div className="shell">
     {menu && <button aria-label="Close navigation" className="backdrop" onClick={()=>setMenu(false)}/>}
@@ -156,20 +163,14 @@ function Dashboard() {
         !status?<p className="empty">Loading pipeline…</p>:<>
           <div className="headline">
             <div className="heading"><h1>{name}</h1><span className={'badge '+health.toLowerCase()}>{health}</span></div>
-            {status.config && <Action variant={status.running?'pause':'resume'} icon={status.running?'pause':'play'}
-              busy={busy} disabled={!!connection} onClick={()=>change(status.running?'pause':'start')}>
-              {status.running?'Pause pipeline':'Resume pipeline'}
+            {status.config && <Action variant={running?'pause':'resume'} icon={running?'pause':'play'}
+              busy={busy} disabled={!!connection} onClick={()=>change(running?'pause':'start')}>
+              {running?'Pause pipeline':'Resume pipeline'}
             </Action>}
           </div>
-          {status.alert && <div role="alert" className="notice">{status.alert}
-            {status.recoverable && <Action icon="restore" busy={busy} onClick={()=>change('recover')}>Rebuild into separate targets</Action>}
-          </div>}
           {!status.config?<Action variant="primary" icon="add" onClick={()=>go('New pipeline')}>Configure a pipeline</Action>:
-            view==='Configuration'?<Configuration status={status}/>:
-            view==='Activity log'?<ActivityLog key={name} status={status}/>:<>
-              <Overview key={name} status={status}/>
-              <ActivityLog status={status} compact open={()=>go('Activity log')}/>
-            </>}
+            <GroupView key={name} routes={routes} view={view} busy={busy||!!connection}
+              change={cmd=>change('connection',cmd)} recover={route=>change('recover',undefined,route)} open={()=>go('Activity log')}/>}
         </>}
       </main>
     </div>

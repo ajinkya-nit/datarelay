@@ -13,21 +13,27 @@ keep writing to the source, then prove that the destination catches up.
 Start in **Connections**. Test the `warehouse` source and select `public.shipments`.
 Point out that a shipment is identified by the pair `warehouse_id` and
 `shipment_id`. Test the `default` destination to compare the analytics schema.
-If the shipment pipelines already exist, select them from the sidebar.
-Otherwise, use **Use as source**, name the pipeline `shipments`, select
-the `default` and `redis` destinations, and choose the `shipments` table.
-Start Redis first. Each destination can pause and resume independently.
+Open **commerce** if it already exists. The diagram shows ecommerce and
+warehouse sending to analytics and Redis. Each pair has its own queue.
+On a fresh demo, start Redis with `docker compose up -d redis` and use
+**New pipeline** to select both sources and both destinations. Choose
+`products` and `shipments` for their respective sources. Give products
+a separate empty target with the same schema because the default pipeline
+already writes to analytics.products. Wait for the initial copy to finish.
 
-To demonstrate a live change, pause `shipments_redis` and run this in PowerShell.
+Click **Pause** on Redis in **Replication path**. Run these commands in
+PowerShell to change one product and one shipment.
 
 ```powershell
+docker compose exec source psql -U datarelay -d ecommerce -c "INSERT INTO products VALUES (101,'Laptop',50) ON CONFLICT (id) DO UPDATE SET stock=products.stock+1"
 docker compose exec source psql -U datarelay -d warehouse -c "INSERT INTO shipments (warehouse_id,shipment_id,carrier,shipped_at,order_id) VALUES (3,1001,'Demo Carrier',now(),1) ON CONFLICT (warehouse_id,shipment_id) DO UPDATE SET shipped_at=now(),order_id=1"
 docker compose exec destination psql -U datarelay -d analytics -c "SELECT * FROM shipments WHERE warehouse_id=3 AND shipment_id=1001"
 ```
 
-The PostgreSQL copy updates while Redis is paused. Resume Redis and check
-its delivery count. A paused pipeline stops capture too, so PostgreSQL
-retains changes for its replication slot until it resumes.
+Check **Route checkpoints**. With no other writes, each Redis route has
+one pending change while both analytics routes catch up. Click **Resume**
+on Redis and watch the pending count return to zero. Pausing a source
+instead stops capture for that source while queued changes can still drain.
 
 Open **Joined views** and select `order_shipments`. The first pipeline copies
 `ecommerce.orders` and the second copies `warehouse.shipments`. The view
@@ -50,7 +56,8 @@ exercises the actual databases and verifies the copied rows.
 Start Docker Desktop, then run `.\demo.ps1` in PowerShell 7. If DataRelay is
 already running, reuse it. Open [the dashboard](http://127.0.0.1:8080/) and
 sign in before sharing the screen. The local token is in `state/dashboard.token`.
-Select **default** and confirm it is running, with matching checkpoints and zero
+Select **default** or its ecommerce → analytics route in **commerce** and
+confirm it is running, with matching checkpoints and zero
 pending rows. If the optional cache pipeline is configured, start Redis with
 `docker compose up -d redis`.
 
