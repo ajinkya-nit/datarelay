@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { StageIcon } from './icons'
 import { Action } from './button'
-import { connector, useEndpoints, type Endpoint, type Table } from './connections'
+import { endpointTitle, endpointDetails, useEndpoints, type Endpoint, type Table } from './connections'
 
 type Rule = {target: string; rename: Record<string,string>; convert: Record<string,string>; omit: string[]}
 type Draft = { mappings: Record<string,Rule>; in_stock: boolean; destinations: string[] }
@@ -34,7 +35,7 @@ function SourceTables({ source, draft, update, request, destinations }: {
       {destinations.map(d => <label key={d.name}>
         <input type="checkbox" checked={draft.destinations.includes(d.name)} onChange={e => update({...draft,
           destinations: e.target.checked ? [...draft.destinations,d.name] : draft.destinations.filter(n => n !== d.name)})}/>
-        {d.name}
+        {endpointTitle(d)}{d.name !== d.kind && ' · '+d.name}
       </label>)}
     </div>
     {error && <p role="alert" className="warning">{error}</p>}
@@ -131,7 +132,8 @@ export function Create({request,created,cancel,initialSource,names}: {
           {endpoints.filter(e=>e.side===side).map(e=><label key={e.name}>
             <input type="checkbox" checked={side==='source'?!!drafts[e.name]:destinations.includes(e.name)}
               onChange={()=>side==='source'?toggleSource(e.name):toggleDestination(e.name)}/>
-            <span>{e.address.split(' / ').at(-1)}<small>{connector[e.kind]} · {e.name}</small></span>
+            <StageIcon stage={side} kind={e.kind}/>
+            <span>{endpointTitle(e)}<small>{endpointDetails(e)}</small></span>
           </label>)}
         </div>
       </div>)}

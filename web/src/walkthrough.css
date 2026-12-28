@@ -5,13 +5,13 @@
   gap: 12px;
 }
 .flow-tools { flex-wrap: wrap; }
-.walkthrough-launch {
-  background: #f2efff;
-  color: #5140cc;
-  border-color: #ded7ff;
+.login .walkthrough-launch {
+  background: var(--tint);
+  color: var(--rust);
+  border-color: #ffc9af;
   min-height: 34px;
 }
-.walkthrough-launch:hover { background: #e5dfff; }
+.login .walkthrough-launch:hover { background: #ffe6d6; }
 .walkthrough {
   margin: auto;
   width: min(830px, calc(100% - 28px));
@@ -42,8 +42,8 @@
   background: #f1f6ff;
   --tone: #366dd2;
 }
-.sample.queue { background: #f4f1ff; --tone: #654adc; }
-.sample.destination { background: #eefaf6; --tone: #108367; }
+.sample.queue { background: var(--tint); --tone: var(--rust); }
+.sample.destination { background: #ebf8f6; --tone: #108367; }
 .sample.active { border-color: var(--tone); box-shadow: 0 0 0 2px #5140cc0a; }
 .sample.offline { background: #fff4e0; border-color: #eecc8c; --tone: #995507; }
 .sample.offline .stage-icon { filter: grayscale(1); opacity: .6; }
@@ -72,7 +72,7 @@ button.metric {
   position: relative;
   padding-right: 28px;
 }
-button.metric:hover, button.metric[aria-expanded=true] { border-color: #9589ea; background: #fbfaff; }
+button.metric:hover, button.metric[aria-expanded=true] { border-color: #f39971; background: #fff9f6; }
 button.metric > .glyph { position: absolute; top: 10px; right: 9px; width: 14px; height: 14px; color: #7986a0; }
 #metric-detail .explanation { margin: 0; }
 .bars input.chart-inspector {
@@ -83,9 +83,9 @@ button.metric > .glyph { position: absolute; top: 10px; right: 9px; width: 14px;
   opacity: 0;
   cursor: crosshair;
 }
-.bars:focus-within { outline: 2px solid #988eff; outline-offset: 3px; }
-.bar.selected { background: #e9e5ff; }
-.bar.selected i { background: #4934ba; }
+.bars:focus-within { outline: 2px solid #f39971; outline-offset: 3px; }
+.bar.selected { background: var(--tint); }
+.bar.selected i { background: var(--rust); }
 .chart-reading {
   position: absolute;
   top: 0;

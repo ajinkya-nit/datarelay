@@ -48,7 +48,7 @@ The view reads the latest committed data at the destination. It can show an
 order without a shipment while the shipment pipeline is catching up.
 
 For a quick explanation, select **Try a demo** on the sign-in page or in
-**Overview**. Commit the sample sale, save it to SQLite and choose **Simulate
+the sidebar. Commit the sample sale, save it to SQLite and choose **Simulate
 outage**. Compare the two checkpoints, then choose **Reconnect and retry**.
 This browser simulation uses sample values. The terminal rehearsal below
 exercises the actual databases and verifies the copied rows.

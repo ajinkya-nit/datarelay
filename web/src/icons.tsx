@@ -2,6 +2,10 @@ import type { ReactNode } from 'react'
 
 // A shared 24-unit grid keeps the controls legible at small sizes.
 const glyphs = {
+  branch: <><circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="12" cy="19" r="2.5"/><path d="M6 8v1q0 3 3 3h6q3 0 3-3V8m-6 4v4"/></>,
+  queue: <path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>,
+  expand: <path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/>,
+  shrink: <path d="M4 8h4V4m12 4h-4V4M4 16h4v4m12-4h-4v4"/>,
   join: <><circle cx="9" cy="12" r="7"/><circle cx="15" cy="12" r="7"/><path d="M12 6a7 7 0 0 1 0 12 7 7 0 0 1 0-12Z" fill="currentColor" opacity=".45"/></>,
   overview: <><path d="M3 4h8v7H3zM14 4h7v4h-7zM3 14h8v6H3zM14 11h7v9h-7z"/><path d="M5 16h4M16 17v-3" opacity=".55"/></>,
   activity: <><path d="M2 13h5l3-8 4 14 3-8h5"/><circle cx="21" cy="11" r="2" fill="currentColor" stroke="none"/></>,
@@ -34,31 +38,21 @@ export function Icon({name}:{name:IconName}) {
     strokeWidth="1.85" strokeLinejoin="round" strokeLinecap="round">{glyphs[name]}</svg>
 }
 
-export function StageIcon({stage}:{stage:'source'|'queue'|'destination'}) {
-  return <svg className="stage-icon" aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-    {stage==='source' && <>
-      <path d="M10 16v30c0 11 38 11 38 0V16" fill="#caddff"/>
-      <ellipse cx="29" cy="16" rx="19" ry="8" fill="#f6fbff"/>
-      <path d="M10 26c0 11 38 11 38 0M10 36c0 11 38 11 38 0"/>
-      <path d="M15 22v22" stroke="white" strokeWidth="3" opacity=".75"/>
-      <circle cx="48" cy="45" r="12" fill="currentColor" stroke="#fff"/>
-      <path d="M42 45h12m-5-5 5 5-5 5" stroke="#fff" strokeLinecap="round"/>
-    </>}
-    {stage==='queue' && <>
-      <path d="m6 36 26 12 26-12v9L32 57 6 45Z" fill="#c3b6ff"/>
-      <path d="m6 25 26 12 26-12v9L32 46 6 34Z" fill="#dcd5ff"/>
-      <path d="m6 19 26-12 26 12-26 12Z" fill="#f4f0ff"/>
-      <path d="M6 19v7l26 12 26-12v-7" fill="#e8e1ff"/>
-      <path d="M32 31v7m0 1v7m0 2v9M21 19l10-5m1 10 10-5" strokeLinecap="round"/>
-      <path d="M36 33l7-3m-7 11 7-3m-7 13 7-3" stroke="#fff" strokeWidth="3"/>
-    </>}
-    {stage==='destination' && <>
-      <path d="M10 18 23 8h33L44 18Z" fill="#f4fffc"/>
-      <path d="M44 18 56 8v34L44 52Z" fill="#9ee3d2"/>
-      <rect x="10" y="18" width="34" height="34" rx="2" fill="#d1f6ea"/>
-      <path d="M10 29h34M10 40h34M16 24h9m-9 11h9m-9 11h9" strokeLinecap="round"/>
-      <circle cx="46" cy="46" r="12" fill="currentColor" stroke="#fff"/>
-      <path d="m40 46 4 4 8-9" stroke="#fff" strokeWidth="2.6" strokeLinecap="round"/>
-    </>}
+export function StageIcon({stage,kind}:{stage:'source'|'queue'|'destination';kind?:string}) {
+  const stack = stage === 'queue' || kind === 'redis'
+  return <svg className={'stage-icon '+(kind??stage)} aria-hidden="true" viewBox="0 0 48 48" fill="currentColor">
+    {stack ? <>
+      {[14,7,0].map(y=><g key={y} transform={'translate(0 '+y+')'}>
+        <path d="M3 14v4q0 1 2 2l17 8q2 1 4 0l17-8q2-1 2-2v-4Z" style={{filter:'brightness(.78)'}}/>
+        <path d="m5 12 17-8q2-1 4 0l17 8q4 2 0 4l-17 8q-2 1-4 0L5 16q-4-2 0-4"/>
+      </g>)}
+      {kind==='redis' ? <path fill="white" d="m15 11 3-1 1-2 2 2 4 1-4 1-2 2-1-2zm9 5 6-3 6 3-6 3zM11 16q5-4 10 0-5 4-10 0"/> :
+        <path stroke="white" strokeWidth="2.4" strokeLinecap="round" d="m16 14 7-3m2 6 7-3"/>}
+    </> : kind==='elasticsearch' ?
+      <path d="M6 16a20 20 0 0 1 34 0H6m0 4h26v8H6zm0 12h34a20 20 0 0 1-34 0"/> :
+      <>
+        <ellipse cx="24" cy="10" rx="17" ry="7"/>
+        {[0,10,20].map(y=><path key={y} transform={'translate(0 '+y+')'} d="M7 14c7 7 27 7 34 0v4c0 10-34 10-34 0z"/>)}
+      </>}
   </svg>
 }

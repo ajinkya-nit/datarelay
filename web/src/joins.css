@@ -6,9 +6,9 @@
 .join-pair,.join-summary { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; }
 .join-summary { padding:22px 24px; }
 .join-summary div,.join-input { background:#f1f6ff; padding:16px; border-radius:10px; min-width:0; }
-.join-summary div:nth-of-type(2),.join-input:last-child { background:#eefaf6; }
+.join-summary div:nth-of-type(2),.join-input:last-child { background:#ebf8f6; }
 .join-summary strong,.join-input small { display:block; margin-top:4px; }
-.join-summary span,.join-pair>.glyph { color:var(--accent); font-weight:600; }
+.join-summary span,.join-pair>.glyph { color:var(--rust); font-weight:600; }
 .join-summary p { grid-column:1/-1; font-size:13px; color:var(--muted); }
 .join-builder fieldset { display:grid; gap:20px; min-width:0; }
 .join-input small { margin-bottom:14px; overflow-wrap:anywhere; }

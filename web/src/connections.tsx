@@ -17,6 +17,17 @@ type Result = { database?: string; wal_level?: string; tables?: Table[]; elapsed
 type Request = (url: string, body?: unknown) => Promise<Response>
 export const connector = { postgres: 'PostgreSQL', redis: 'Redis', elasticsearch: 'Elasticsearch' }
 
+export function endpointTitle(item: Endpoint) {
+  return item.kind === 'postgres' ? item.address.split(' / ').at(-1) : connector[item.kind]
+}
+
+export function endpointDetails(item: Endpoint) {
+  const parts = [item.name, item.address.split(' / ')[0]]
+  if (item.kind === 'postgres') parts.unshift(connector[item.kind])
+  else if (item.name === item.kind) parts.shift()
+  return parts.join(' · ')
+}
+
 export function useEndpoints(request: Request) {
   const [endpoints, setEndpoints] = useState<Endpoint[]>([])
   const [error, setError] = useState('')
@@ -75,9 +86,9 @@ function ConnectionCard({ item, request, create }: { item: Endpoint; request: Re
   }
   return <article className="card connection-card">
     <div className="connection-head">
-      <StageIcon stage={item.side}/>
-      <div className="connection-title"><strong>{item.address.split(' / ').at(-1)}</strong>
-        <small>{connector[item.kind]} · {item.name} · {item.address.split(' / ')[0]}</small>
+      <StageIcon stage={item.side} kind={item.kind}/>
+      <div className="connection-title"><strong>{endpointTitle(item)}</strong>
+        <small>{endpointDetails(item)}</small>
       </div>
       <Action icon="activity" busy={busy} onClick={test}>{busy ? 'Testing…' : 'Test connection'}</Action>
     </div>
@@ -100,7 +111,7 @@ export function Connections({ request, create }: { request: Request; create: (so
   const { endpoints, error } = useEndpoints(request)
   return <>
     <div className="headline"><h1>Connections</h1></div>
-    <p className="muted">Test a connection to check access and explore its PostgreSQL tables. Select multiple sources and destinations when creating a pipeline.</p>
+    <p className="muted">Test access and explore the tables, columns and keys available for replication.</p>
     {error && <p role="alert" className="warning">{error}</p>}
     {(['source', 'destination'] as const).map(side => <section className="connection-group" key={side}>
       <h2>{side === 'source' ? 'Sources' : 'Destinations'}</h2>

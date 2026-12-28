@@ -16,16 +16,16 @@
 .schema-list input { margin-bottom:4px; width:100%; }
 .schema-list button { justify-content:space-between; font-size:12px; background:#f6f8fc; border:0; text-align:left; }
 .schema-list button span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.schema-list button[aria-pressed=true] { background:#efedff; color:var(--accent); }
+.schema-list button[aria-pressed=true] { background:var(--tint); color:var(--rust); }
 .schema-fields { min-width:0; overflow:auto; }
 .schema-fields h2 { margin:3px 0 9px; }
 .schema-fields table { width:100%; font-size:13px; text-align:left; }
 .schema-fields th,.schema-fields td { padding:10px 8px; border-bottom:1px solid #edf0f5; }
 .schema-fields th { color:var(--muted); font-weight:550; font-size:12px; }
-.key-label { background:#eeeaff; color:#5240ba; font-size:11px; font-weight:600; border-radius:5px; padding:4px 7px; }
+.key-label { background:var(--tint); color:var(--rust); font-size:11px; font-weight:600; border-radius:5px; padding:4px 7px; }
 .destination-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:10px; margin-bottom:16px; }
 .destination-options label { display:flex; align-items:center; gap:8px; padding:13px; border-radius:10px; border:1px solid var(--line); cursor:pointer; overflow-wrap:anywhere; }
-.destination-options label:has(:checked) { border-color:#9589ea; background:#f7f6ff; }
+.destination-options label:has(:checked) { border-color:#f39971; background:#fff7f1; }
 .destination-options small { display:block; margin-top:4px; }
 @media(max-width:740px) {
   .connection-card { padding:16px; }
@@ -34,3 +34,10 @@
   .connection-head .action { width:100%; }
   .schema-list { max-height:210px; }
 }
+.destination-options .stage-icon {width:30px;height:30px;margin-right:4px}
+.destination-options label:hover {border-color:#f39971}
+.connection-group {gap:10px}
+.connection-group>h2 {margin-bottom:3px}
+.connection-card {padding:17px 20px}
+.connection-head .stage-icon {width:37px;height:37px}
+.connection-head .action {font-size:12px}

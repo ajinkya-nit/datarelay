@@ -110,7 +110,7 @@ export function ActivityLog({status,compact,open}:{status:Status;compact?:boolea
   const lines=(status.recent??[]).slice().reverse().filter(line=>line.toLowerCase().includes(filter.toLowerCase()))
   return <section className="card log">
     <div className="card-title">
-      <h2>{compact?'Recent activity':'Activity log'}</h2>
+      <h2>{compact?'Recent activity':'Route events'}</h2>
       {compact?<Action variant="quiet" onClick={open}>View activity <Icon name="forward"/></Action>:
         <label className="search"><Icon name="search"/><input type="search" aria-label="Filter activity" placeholder="Filter activity" value={filter} onChange={e=>setFilter(e.target.value)}/></label>}
     </div>
