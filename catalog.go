@@ -9,9 +9,10 @@ import (
 )
 
 type column struct {
-	Name string `json:"name"`
-	Type string `json:"type"`
-	Key  bool   `json:"key"`
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	Key      bool   `json:"key"`
+	Nullable bool   `json:"nullable"`
 }
 type tableInfo struct {
 	Name    string   `json:"name"`
@@ -47,7 +48,7 @@ func validName(name string) bool {
 
 func discover(ctx context.Context, db *pgx.Conn) (map[string]tableInfo, error) {
 	rows, err := db.Query(ctx, `SELECT n.nspname,t.relname,a.attname,format_type(a.atttypid,a.atttypmod),
- exists(SELECT 1 FROM pg_index i WHERE i.indrelid=t.oid AND i.indisprimary AND a.attnum=ANY(i.indkey[0:i.indnkeyatts-1]))
+ exists(SELECT 1 FROM pg_index i WHERE i.indrelid=t.oid AND i.indisprimary AND a.attnum=ANY(i.indkey[0:i.indnkeyatts-1])), NOT a.attnotnull
  FROM pg_class t JOIN pg_namespace n ON n.oid=t.relnamespace JOIN pg_attribute a ON a.attrelid=t.oid
  WHERE t.relkind='r' AND t.relpersistence='p' AND NOT t.relispartition AND a.attnum>0 AND NOT a.attisdropped AND a.attgenerated=''
  AND n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema' AND t.relname<>'datarelay_applied'
@@ -61,7 +62,7 @@ func discover(ctx context.Context, db *pgx.Conn) (map[string]tableInfo, error) {
 	for rows.Next() {
 		var schema, name string
 		var field column
-		if err := rows.Scan(&schema, &name, &field.Name, &field.Type, &field.Key); err != nil {
+		if err := rows.Scan(&schema, &name, &field.Name, &field.Type, &field.Key, &field.Nullable); err != nil {
 			return nil, err
 		}
 		if strings.Contains(schema, ".") || strings.Contains(name, ".") {

@@ -245,6 +245,13 @@ func newEngine(source, destination, path string, c config) (*engine, error) {
 }
 
 func checkConnections(c config, source, destination string) error {
+	kind := c.Kind
+	if kind == "" {
+		kind = "postgres"
+	}
+	if describeConnection("destination", "", destination).Kind != kind {
+		return errors.New("destination connector does not match the configured endpoint")
+	}
 	if c.Kind == "redis" || c.Kind == "elasticsearch" {
 		_, err := pgx.ParseConfig(source)
 		return err

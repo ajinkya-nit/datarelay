@@ -81,7 +81,7 @@ func (m *manager) resolve(side, name string) string {
 }
 
 func (m *manager) newControl(name string, c config) (*control, error) {
-	if !aliasPattern.MatchString(name) || name == "default" {
+	if !aliasPattern.MatchString(name) || strings.Contains(name, "-") || name == "default" || name == "v1" {
 		return nil, errors.New("invalid pipeline name")
 	}
 	source := m.resolve("SOURCE", c.SourceRef)
@@ -178,6 +178,9 @@ func (m *manager) pipeline(w http.ResponseWriter, r *http.Request) {
 		var err error
 		a, err = m.newControl(name, c)
 		if err == nil {
+			err = m.checkTargets(a, c)
+		}
+		if err == nil {
 			err = a.create(c)
 		}
 		if err != nil {
@@ -216,6 +219,10 @@ func (m *manager) pipeline(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *manager) connections(w http.ResponseWriter, r *http.Request) {
+	jsonResponse(w, m.aliases())
+}
+
+func (m *manager) aliases() map[string][]string {
 	refs := map[string][]string{"source": {"default"}, "destination": {"default"}}
 	for _, side := range []string{"SOURCE", "DESTINATION"} {
 		prefix := "DATARELAY_" + side + "_"
@@ -231,7 +238,7 @@ func (m *manager) connections(w http.ResponseWriter, r *http.Request) {
 		}
 		sort.Strings(refs[strings.ToLower(side)])
 	}
-	jsonResponse(w, refs)
+	return refs
 }
 
 func (m *manager) catalog(w http.ResponseWriter, r *http.Request) {
@@ -265,6 +272,8 @@ func (m *manager) catalog(w http.ResponseWriter, r *http.Request) {
 
 func (m *manager) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/connections", m.authorized(m.connections))
+	mux.HandleFunc("GET /api/endpoints", m.authorized(m.endpoints))
+	mux.HandleFunc("POST /api/endpoints/{side}/{name}/test", m.authorized(m.testEndpoint))
 	mux.HandleFunc("GET /api/tables", m.authorized(m.catalog))
 	mux.HandleFunc("GET /api/pipelines", m.authorized(m.list))
 	mux.HandleFunc("GET /api/pipelines/{name}", m.authorized(m.pipeline))
