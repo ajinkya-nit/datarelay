@@ -73,6 +73,24 @@ tables and columns, omit non-key columns, and convert values to text,
 signed 64-bit integers or booleans. Conversion errors stop delivery at the
 failed batch so later transactions cannot overtake it.
 
+## Combine two sources
+
+Use **Joined views** to read `datarelay_views.order_shipments` in analytics.
+The demo script installs this PostgreSQL view. The default pipeline copies
+orders and the warehouse pipeline must copy shipments to the same database.
+The join uses `orders.id = shipments.order_id`. An order without a shipment
+still appears with NULL shipment fields. Multiple shipments give multiple rows.
+
+Select **Create a view** to choose two replicated tables from distinct sources
+on the same PostgreSQL destination. Select one matching column per table and a
+left or inner join. Preview up to 50 rows and save with a unique name. The
+saved view uses the `datarelay_views` schema and prefixes the second table's
+columns with `right_`. The destination user needs permission to create views.
+The dashboard refreshes saved results every five seconds. Each input pipeline
+replicates independently, so there is no shared transaction across sources.
+
+## Optional connectors
+
 For the optional local connectors, run this after the demo has created `.env`.
 
 ```powershell

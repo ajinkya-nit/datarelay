@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 // A shared 24-unit grid keeps the controls legible at small sizes.
 const glyphs = {
+  join: <><circle cx="9" cy="12" r="7"/><circle cx="15" cy="12" r="7"/><path d="M12 6a7 7 0 0 1 0 12 7 7 0 0 1 0-12Z" fill="currentColor" opacity=".45"/></>,
   overview: <><path d="M3 4h8v7H3zM14 4h7v4h-7zM3 14h8v6H3zM14 11h7v9h-7z"/><path d="M5 16h4M16 17v-3" opacity=".55"/></>,
   activity: <><path d="M2 13h5l3-8 4 14 3-8h5"/><circle cx="21" cy="11" r="2" fill="currentColor" stroke="none"/></>,
   settings: <><path d="M3 6h3m5 0h10M3 12h10m5 0h3M3 18h5m5 0h8"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="10.5" cy="18" r="2.5"/></>,

@@ -21,13 +21,25 @@ Start Redis first. Each destination can pause and resume independently.
 To demonstrate a live change, pause `shipments_redis` and run this in PowerShell.
 
 ```powershell
-docker compose exec source psql -U datarelay -d warehouse -c "INSERT INTO shipments VALUES (3,1001,'Demo Carrier',now()) ON CONFLICT (warehouse_id,shipment_id) DO UPDATE SET shipped_at=now()"
+docker compose exec source psql -U datarelay -d warehouse -c "INSERT INTO shipments (warehouse_id,shipment_id,carrier,shipped_at,order_id) VALUES (3,1001,'Demo Carrier',now(),1) ON CONFLICT (warehouse_id,shipment_id) DO UPDATE SET shipped_at=now(),order_id=1"
 docker compose exec destination psql -U datarelay -d analytics -c "SELECT * FROM shipments WHERE warehouse_id=3 AND shipment_id=1001"
 ```
 
 The PostgreSQL copy updates while Redis is paused. Resume Redis and check
 its delivery count. A paused pipeline stops capture too, so PostgreSQL
 retains changes for its replication slot until it resumes.
+
+Open **Joined views** and select `order_shipments`. The first pipeline copies
+`ecommerce.orders` and the second copies `warehouse.shipments`. The view
+matches `orders.id` to `shipments.order_id` in analytics. If order 1 is missing
+on a fresh demo, create it in the source first.
+
+```powershell
+docker compose exec source psql -U datarelay -d ecommerce -c "INSERT INTO orders VALUES (1,101,1) ON CONFLICT DO NOTHING"
+```
+
+The view reads the latest committed data at the destination. It can show an
+order without a shipment while the shipment pipeline is catching up.
 
 For a quick explanation, select **Try a demo** on the sign-in page or in
 **Overview**. Commit the sample sale, save it to SQLite and choose **Simulate
