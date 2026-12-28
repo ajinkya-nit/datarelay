@@ -10,6 +10,25 @@ keep writing to the source, then prove that the destination catches up.
 
 ## Five-minute demo
 
+Start in **Connections**. Test the `warehouse` source and select `public.shipments`.
+Point out that a shipment is identified by the pair `warehouse_id` and
+`shipment_id`. Test the `default` destination to compare the analytics schema.
+If the shipment pipelines already exist, select them from the sidebar.
+Otherwise, use **Use as source**, name the pipeline `shipments`, select
+the `default` and `redis` destinations, and choose the `shipments` table.
+Start Redis first. Each destination can pause and resume independently.
+
+To demonstrate a live change, pause `shipments_redis` and run this in PowerShell.
+
+```powershell
+docker compose exec source psql -U datarelay -d warehouse -c "INSERT INTO shipments VALUES (3,1001,'Demo Carrier',now()) ON CONFLICT (warehouse_id,shipment_id) DO UPDATE SET shipped_at=now()"
+docker compose exec destination psql -U datarelay -d analytics -c "SELECT * FROM shipments WHERE warehouse_id=3 AND shipment_id=1001"
+```
+
+The PostgreSQL copy updates while Redis is paused. Resume Redis and check
+its delivery count. A paused pipeline stops capture too, so PostgreSQL
+retains changes for its replication slot until it resumes.
+
 For a quick explanation, select **Try a demo** on the sign-in page or in
 **Overview**. Commit the sample sale, save it to SQLite and choose **Simulate
 outage**. Compare the two checkpoints, then choose **Reconnect and retry**.

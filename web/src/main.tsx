@@ -7,11 +7,13 @@ import '@fontsource-variable/inter/wght.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
 import { Create } from './create'
+import { Connections } from './connections'
 import { ActivityLog, Configuration, Overview, state, type Status } from './overview'
 
 const views = [
   {name:'Overview',icon:'overview'},
   {name:'Activity log',icon:'activity'},
+  {name:'Connections',icon:'pipeline'},
   {name:'Configuration',icon:'settings'}
 ] as const
 
@@ -42,6 +44,7 @@ function Dashboard() {
   const [names,setNames]=useState<string[]>([])
   const [status,setStatus]=useState<Status>()
   const [view,setView]=useState('Overview')
+  const [initialSource,setInitialSource]=useState('default')
   const [menu,setMenu]=useState(false)
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
@@ -114,20 +117,21 @@ function Dashboard() {
     setError('')
   }}/>
   const creating=view==='New pipeline'
+  const browsing=view==='Connections'
   const health=status?state(status):'Loading'
-  const go=(page:string)=>{setView(page);setMenu(false);setError('')}
+  const go=(page:string,source='default')=>{setInitialSource(source);setView(page);setMenu(false);setError('')}
   return <div className="shell">
     {menu && <button aria-label="Close navigation" className="backdrop" onClick={()=>setMenu(false)}/>}
     <aside className={menu?'open':''}>
       <Brand/>
       <nav aria-label="Pipeline views">
         {views.map(({name:page,icon})=><button key={page} aria-current={view===page?'page':undefined}
-          disabled={!status?.config} onClick={()=>go(page)}><Icon name={icon}/>{page}</button>)}
+          disabled={page!=='Connections' && !status?.config} onClick={()=>go(page)}><Icon name={icon}/>{page}</button>)}
       </nav>
       <div className="rail-title">Pipelines<button aria-label="Add pipeline" title="Add pipeline" onClick={()=>go('New pipeline')}><Icon name="add"/></button></div>
       <nav aria-label="Pipelines">
-        {names.map(n=><button key={n} aria-current={n===name&&!creating?'true':undefined} onClick={()=>select(n)}>
-          <Icon name="pipeline"/><span>{n}</span>{n===name&&!creating&&<Icon name="next"/>}
+        {names.map(n=><button key={n} aria-current={n===name&&!creating&&!browsing?'true':undefined} onClick={()=>select(n)}>
+          <Icon name="pipeline"/><span>{n}</span>{n===name&&!creating&&!browsing&&<Icon name="next"/>}
         </button>)}
       </nav>
       <footer><button onClick={()=>signOut()}><Icon name="exit"/>Sign out</button></footer>
@@ -135,7 +139,7 @@ function Dashboard() {
     <div className="workspace">
       <header>
         <Action className="mobile" variant="icon" icon="menu" aria-label="Open navigation" aria-expanded={menu} onClick={()=>setMenu(true)}/>
-        <div className="crumb">Pipelines <Icon name="next"/> <strong>{creating?view:name}</strong></div>
+        <div className="crumb">DataRelay <Icon name="next"/> <strong>{creating||browsing?view:name}</strong></div>
         <div className="actions">
           {updated && <span className="updated">Updated {updated}</span>}
           <Action variant="icon" icon="refresh" title="Refresh pipeline" aria-label="Refresh" onClick={()=>setRefresh(n=>n+1)}/>
@@ -144,7 +148,8 @@ function Dashboard() {
       </header>
       <main>
         {(connection||error) && <div role="alert" className="notice">{connection||error}</div>}
-        {creating?<Create request={request} created={select} cancel={()=>go('Overview')}/>:
+        {browsing?<Connections request={request} create={source=>go('New pipeline',source)}/>:
+        creating?<Create initialSource={initialSource} names={names} request={request} created={select} cancel={()=>go('Overview')}/>:
         !status?<p className="empty">Loading pipeline…</p>:<>
           <div className="headline">
             <div className="heading"><h1>{name}</h1><span className={'badge '+health.toLowerCase()}>{health}</span></div>

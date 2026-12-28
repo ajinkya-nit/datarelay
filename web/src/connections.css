@@ -1,0 +1,36 @@
+.connection-group { display:grid; gap:12px; min-width:0; }
+.connection-group h2 { margin-top:6px; }
+.connection-card { padding:18px 22px; }
+.connection-head { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.connection-head .stage-icon { width:42px; height:42px; --tone:#386cd2; }
+.connection-group:last-child .stage-icon { --tone:#108367; }
+.connection-title { flex:1; min-width:0; overflow-wrap:anywhere; }
+.connection-title strong { display:block; font-size:17px; }
+.connection-title small { display:block; margin-top:3px; }
+.connection-card .warning { margin-top:12px; }
+.connection-result { border-top:1px solid var(--line); padding-top:15px; margin-top:16px; }
+.connection-result .synced { display:flex; align-items:center; gap:6px; font-weight:600; font-size:13px; }
+.connection-result .quiet { margin-left:auto; }
+.schema { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2.6fr); gap:22px; margin-top:16px; }
+.schema-list { display:flex; flex-direction:column; gap:5px; max-height:330px; overflow:auto; }
+.schema-list input { margin-bottom:4px; width:100%; }
+.schema-list button { justify-content:space-between; font-size:12px; background:#f6f8fc; border:0; text-align:left; }
+.schema-list button span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.schema-list button[aria-pressed=true] { background:#efedff; color:var(--accent); }
+.schema-fields { min-width:0; overflow:auto; }
+.schema-fields h2 { margin:3px 0 9px; }
+.schema-fields table { width:100%; font-size:13px; text-align:left; }
+.schema-fields th,.schema-fields td { padding:10px 8px; border-bottom:1px solid #edf0f5; }
+.schema-fields th { color:var(--muted); font-weight:550; font-size:12px; }
+.key-label { background:#eeeaff; color:#5240ba; font-size:11px; font-weight:600; border-radius:5px; padding:4px 7px; }
+.destination-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:10px; margin-bottom:16px; }
+.destination-options label { display:flex; align-items:center; gap:8px; padding:13px; border-radius:10px; border:1px solid var(--line); cursor:pointer; overflow-wrap:anywhere; }
+.destination-options label:has(:checked) { border-color:#9589ea; background:#f7f6ff; }
+.destination-options small { display:block; margin-top:4px; }
+@media(max-width:740px) {
+  .connection-card { padding:16px; }
+  .schema { grid-template-columns:1fr; gap:12px; }
+  .connection-head { gap:10px; }
+  .connection-head .action { width:100%; }
+  .schema-list { max-height:210px; }
+}

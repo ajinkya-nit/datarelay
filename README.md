@@ -39,6 +39,17 @@ Stop the Go process with Ctrl+C before starting another instance.
 
 ## Configure a pipeline
 
+Open **Connections** and choose **Test connection** on any endpoint. The
+test reads the database catalog or pings the service without writing data.
+PostgreSQL shows table names, types, primary keys and nullability. A source
+needs logical WAL, a primary key and replication privileges to sync. A
+successful test confirms access, while a running pipeline verifies delivery.
+
+The demo includes two source databases on the same PostgreSQL instance.
+`ecommerce` contains products, orders and customers. `warehouse` contains
+`shipments` with a composite key of `warehouse_id` and `shipment_id`.
+The demo prepares an empty `shipments` target in `analytics` on first setup.
+
 The default pipeline uses `DATARELAY_SOURCE` and `DATARELAY_DESTINATION`.
 To add a connection, set an environment variable such as
 `DATARELAY_SOURCE_SHOP` or `DATARELAY_DESTINATION_REPORTS` to its connection
@@ -47,8 +58,14 @@ server resolves credentials. Use lowercase pipeline names with letters, digits
 or underscores, beginning with a letter. Each named pipeline gets its own
 publication, slot, SQLite database and configuration under `state/relay.db.pipelines`.
 
-Choose **New pipeline**, select a source and destination, then choose the
-connector and tables. The catalog lists readable, permanent PostgreSQL tables
+Choose **New pipeline**, select a source and one or more destinations, then
+choose tables. The connector follows the configured endpoint. Selecting more
+than one destination creates independent pipelines, each with its own queue,
+slot and checkpoints. For example, `shipments` becomes `shipments_default`
+and `shipments_redis` when you select both. The form applies the same mappings
+to each destination and creates them sequentially. If a later creation fails,
+the form lists pipelines that have already started.
+The catalog lists readable, permanent PostgreSQL tables
 with primary keys. Use `schema.table` outside the public schema. For PostgreSQL,
 prepare empty destination tables with compatible columns and keys first.
 Use separate targets for different pipelines. The mapping editor can rename
@@ -69,7 +86,9 @@ derive stable IDs from the mapped key. Redis groups commands in a transaction.
 Elasticsearch writes documents individually, so a retry can replay a partially
 delivered batch. Allow time for Elasticsearch to start.
 
-The API requires a bearer token. Use `GET /api/pipelines` to list pipelines,
+The API requires a bearer token. Use `GET /api/endpoints` to list sanitized
+connection details and `POST /api/endpoints/{side}/{name}/test` with a JSON
+body of `{}` to test a source or destination. Use `GET /api/pipelines` to list pipelines,
 `GET /api/tables?source=default` to discover tables, and
 `GET /api/pipelines/{name}` for progress. Send JSON POST requests to
 `/api/pipelines/{name}/create`, `/start`, `/pause` or `/recover` under the
